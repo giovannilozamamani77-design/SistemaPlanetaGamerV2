@@ -1,8 +1,13 @@
 <?php
 
+use App\Domain\Cajas\Models\CashBox;
+use App\Domain\Cajas\Models\CashBoxConfiguration;
+use App\Domain\Cajas\Models\CashBoxOperation;
+use App\Domain\Cajas\Models\CashBoxSession;
 use App\Domain\ControlHorario\Actions\SaveScheduledWorkdayAction;
 use App\Domain\ControlHorario\Models\CashBoxScheduleEvent;
 use App\Domain\ControlHorario\Models\TimeIncident;
+use App\Domain\ControlHorario\Queries\PersonnelRecordQuery;
 use App\Filament\Pages\ControlHorario\PersonnelRecord;
 use App\Models\User;
 use Database\Seeders\ControlHorario\ControlHorarioPermissionsSeeder;
@@ -13,6 +18,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Livewire\Livewire;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 uses(RefreshDatabase::class);
 
@@ -77,4 +83,44 @@ it('shows the recorded opening and its tolerance calculation separately from unl
     }
     Livewire::withQueryParams(['employee' => $this->manager->id])->test(PersonnelRecord::class)->call('selectSection', 'openings')
         ->assertSee('14:16:36')->assertSee('2 min reales')->assertSee('4 pendientes')->assertSee('tolerancia 15 min')->assertSee('Revisar jornada y control de la caja');
+});
+it('shows only current open sessions and their valid fees and refreshes after closing', function () {
+    $makeSession = function ($user, string $name, bool $open = true) {
+        $box = CashBox::factory()->create(['created_by' => $this->admin->id, 'name' => $name]);
+        $config = CashBoxConfiguration::create(['cash_box_id' => $box->id, 'created_by' => $this->admin->id, 'base_capital_cents' => 1600000, 'accounts' => [], 'shifts' => [], 'reason' => 'Prueba', 'request_key' => (string) Str::uuid(), 'payload_hash' => str_repeat('a', 64), 'created_at' => now()]);
+
+        return CashBoxSession::create(['cash_box_id' => $box->id, 'user_id' => $user->id, 'configuration_id' => $config->id, 'status' => $open ? 'ABIERTA' : 'CERRADA', 'active_slot' => $open ? 1 : null, 'base_capital_cents' => 1600000, 'opening_balances' => [], 'expected_balances' => [], 'current_balances' => [], 'comparison' => [], 'opened_at' => now(), 'request_key' => (string) Str::uuid(), 'payload_hash' => str_repeat('a', 64)]);
+    };
+    $open = $makeSession($this->cashier, 'Blanca actual');
+    $empty = $makeSession($this->cashier, 'Tigo sin registros');
+    $closed = $makeSession($this->cashier, 'Caja anterior cerrada', false);
+    $other = $makeSession($this->manager, 'Negra otra persona');
+    foreach ([[$open, 125, 'VIGENTE'], [$open, 75, 'VIGENTE'], [$open, 999, 'ANULADA'], [$closed, 800, 'VIGENTE'], [$other, 900, 'VIGENTE']] as [$session, $fee, $status]) {
+        CashBoxOperation::create(['cash_box_session_id' => $session->id, 'user_id' => $session->user_id, 'amount_cents' => 100000, 'fee_type' => 'ACH', 'fee_cents' => $fee, 'suggested_fee_cents' => $fee, 'fee_component' => 'cash', 'deltas' => [], 'status' => $status, 'created_at' => now()]);
+    }
+    $query = app(PersonnelRecordQuery::class);
+    $sessions = $query->activeSessions($this->admin, $this->cashier->id)->keyBy('id');
+    expect($sessions->keys()->sort()->values()->all())->toBe([$open->id, $empty->id]);
+    expect((int) $sessions[$open->id]->registered_fees_cents)->toBe(200);
+    expect((int) $sessions[$open->id]->operation_count)->toBe(2);
+    expect((int) $sessions[$empty->id]->operation_count)->toBe(0);
+    expect($query->activeOperations($this->admin, $this->cashier->id)->count())->toBe(3);
+
+    $screen = Livewire::withQueryParams(['employee' => $this->cashier->id])->test(PersonnelRecord::class)
+        ->assertSuccessful()->assertSee('Blanca actual')->assertSee('Tigo sin registros')->assertDontSee('Negra otra persona')->assertDontSee('Caja anterior cerrada')
+        ->call('selectSection', 'activity')->assertSuccessful()->assertCountTableRecords(3);
+    $open->update(['status' => 'CERRADA', 'active_slot' => null, 'closed_at' => now()]);
+    $screen->call('$refresh')->assertDontSee('Blanca actual')->assertCountTableRecords(0);
+    $empty->update(['status' => 'CERRADA', 'active_slot' => null, 'closed_at' => now()]);
+    $screen->call('$refresh')->assertSee('Esta persona no tiene cajas abiertas actualmente.');
+});
+
+it('rechecks administrator authorization on live activity queries', function () {
+    $query = app(PersonnelRecordQuery::class);
+    foreach ([$this->cashier, $this->manager] as $actor) {
+        expect(fn () => $query->activeSessions($actor, $this->cashier->id))->toThrow(HttpException::class);
+        expect(fn () => $query->activeOperations($actor, $this->cashier->id))->toThrow(HttpException::class);
+    }
+    $this->admin->forceFill(['is_active' => false])->save();
+    expect(fn () => $query->activeSessions($this->admin, $this->cashier->id))->toThrow(HttpException::class);
 });

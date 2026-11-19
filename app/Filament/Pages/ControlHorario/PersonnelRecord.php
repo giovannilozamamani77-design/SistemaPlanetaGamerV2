@@ -85,7 +85,7 @@ class PersonnelRecord extends Page implements HasTable
 
     public function sections(): array
     {
-        $sections = ['time' => 'Atrasos y faltas', 'money' => 'Faltantes', 'leave' => 'Permisos', 'days' => 'Jornadas', 'openings' => 'Control de aperturas'];
+        $sections = ['activity' => 'Actividad de cajas', 'time' => 'Atrasos y faltas', 'money' => 'Faltantes', 'leave' => 'Permisos', 'days' => 'Jornadas', 'openings' => 'Control de aperturas'];
         if (app(AdminCommissionsQuery::class)->canView(auth()->user())) {
             $sections['commissions'] = 'Comisiones';
         }
@@ -116,6 +116,7 @@ class PersonnelRecord extends Page implements HasTable
         $table->queryStringIdentifier('personnelRecord')->persistFiltersInSession(false);
 
         $configured = match ($this->section) {
+            'activity' => $this->activity($table),
             'time' => TimeIncidentsTable::configure($table->query(TimeIncident::where('user_id', $id))),
             'money' => EconomicIncidentsTable::configure($table->query(EconomicIncident::where('user_id', $id)))->headerActions([]),
             'leave' => LeaveRequestsTable::configure($table->query(LeaveRequest::where('user_id', $id)))->headerActions([]),
@@ -126,6 +127,25 @@ class PersonnelRecord extends Page implements HasTable
         };
 
         return $configured;
+    }
+
+    private function activity(Table $table): Table
+    {
+        return $table->heading('Registros de las cajas abiertas')
+            ->description('Solo sesiones abiertas por esta persona. Las anuladas no suman comisiones vigentes. Los contadores BCP se conocen al cerrar.')
+            ->query(app(PersonnelRecordQuery::class)->activeOperations(auth()->user(), $this->employeeId))
+            ->columns([
+                TextColumn::make('created_at')->label('Registrado')->dateTime('d/m/Y H:i:s')->timezone('America/La_Paz'),
+                TextColumn::make('box_name')->label('Caja'),
+                TextColumn::make('fee_type')->label('Tipo')->formatStateUsing(fn ($state) => match ($state) {
+                    'ACH' => 'ACH / otros bancos', 'FACTURAS' => 'Pago de servicios', 'INTERNACIONAL' => 'Margen Brasil/Pix', default => 'Movimiento',
+                }),
+                TextColumn::make('movement')->label('Movimiento')->placeholder('—'),
+                TextColumn::make('bill_count')->label('Facturas')->placeholder('—'),
+                TextColumn::make('amount_cents')->label('Monto de operación')->formatStateUsing(fn ($state) => 'Bs '.Bolivianos::format((int) $state)),
+                TextColumn::make('fee_cents')->label('Comisión registrada')->formatStateUsing(fn ($state) => 'Bs '.Bolivianos::format((int) $state)),
+                TextColumn::make('status')->label('Estado')->badge(),
+            ])->recordActions([])->headerActions([])->defaultSort('cash_box_operations.id', 'desc')->paginated([10, 25, 50]);
     }
 
     private function commissions(Table $table): Table

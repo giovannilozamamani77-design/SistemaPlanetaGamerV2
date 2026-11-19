@@ -23,6 +23,30 @@
             <div><p>Faltantes en revisión</p><strong>Bs {{ \App\Support\Bolivianos::format($money['under_review']) }}</strong></div>
         </div>
     </x-filament::section>
+    <div wire:poll.30s>
+        <x-filament::section heading="Cajas abiertas ahora" description="Comisiones vigentes desde la apertura; no incluyen capital ni sobrantes. Actualización cada 30 segundos mientras esta página está visible.">
+            <div class="flex justify-end mb-4"><x-filament::button color="gray" wire:click="$refresh" wire:loading.attr="disabled">Actualizar actividad</x-filament::button></div>
+            <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                @forelse ($activeSessions as $session)
+                    <x-filament::section :heading="$session->box->name">
+                        <div class="flex items-center justify-between gap-2">
+                            <x-filament::badge color="success">Abierta</x-filament::badge>
+                            <span class="text-sm text-gray-500">Sesión #{{ $session->id }}</span>
+                        </div>
+                        <p class="mt-2 text-sm">Apertura: {{ $session->opened_at->setTimezone('America/La_Paz')->format('d/m/Y H:i:s') }}</p>
+                        <div class="grid grid-cols-2 gap-4 mt-4">
+                            <div><p class="text-sm">Registros vigentes</p><strong>{{ (int) $session->operation_count }}</strong></div>
+                            <div><p class="text-sm">Comisiones registradas</p><strong>Bs {{ \App\Support\Bolivianos::format((int) $session->registered_fees_cents) }}</strong></div>
+                        </div>
+                        <p class="mt-3 text-sm text-gray-500">Último registro vigente: {{ $session->last_operation_at?->setTimezone('America/La_Paz')->format('d/m/Y H:i:s') ?? 'Sin registros todavía' }}</p>
+                    </x-filament::section>
+                @empty
+                    <p class="text-sm text-gray-500">Esta persona no tiene cajas abiertas actualmente.</p>
+                @endforelse
+            </div>
+        </x-filament::section>
+    </div>
+
     <div class="flex flex-wrap gap-2">
         @foreach ($this->sections() as $key => $label)
             <x-filament::button wire:click="selectSection('{{ $key }}')" :color="$section === $key ? 'primary' : 'gray'" wire:loading.attr="disabled">{{ $label }}</x-filament::button>
