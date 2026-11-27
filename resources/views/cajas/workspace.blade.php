@@ -30,7 +30,7 @@
 
     <header class="pg-workspace-heading pg-workspace-heading-compact">
 
-        <div class="pg-workspace-identity"><h2>{{ $workspace['box'] }}</h2><p>{{ $workspace['type'] === 'BCP' ? 'Agente BCP' : 'Tigo Money' }}@if($workspace['bcp_account_reference']) · Cuenta BCP: <strong>{{ $workspace['bcp_account_reference'] }}</strong>@endif</p></div>
+        <div class="pg-workspace-identity"><span class="pg-workspace-current-label">Estás operando en</span><h2>{{ $workspace['box'] }}</h2><p>{{ $workspace['type'] === 'BCP' ? 'Agente BCP' : 'Tigo Money' }}@if($workspace['bcp_account_reference']) · Cuenta BCP: <strong>{{ $workspace['bcp_account_reference'] }}</strong>@endif</p></div>
 
         <div class="pg-workspace-status"><span>Abierta</span><strong>{{ $workspace['cashier'] }}</strong><div class="pg-workspace-buttons">{{ $this->detalleAperturaAction }}</div></div>
 
@@ -118,9 +118,25 @@
 
                 @foreach ($workspace['own_boxes'] as $ownBox)
 
-                    <article class="{{ $ownBox->id === $workspace['box_id'] ? 'is-current' : '' }}"><small>{{ $ownBox->type }}</small><strong>{{ $ownBox->name }}</strong>@if ($ownBox->id === $workspace['box_id'])<span>Estás aquí</span>@else<x-filament::button color="gray" size="sm" wire:click="resumeBox({{ $ownBox->id }})" wire:loading.attr="disabled" wire:target="resumeBox">Continuar</x-filament::button>@endif</article>
+                    <article class="{{ $ownBox->id === $workspace['box_id'] ? 'is-current' : '' }}" @if ($ownBox->id === $workspace['box_id']) aria-current="location" @endif>
+                        <div class="pg-workspace-shortcut-heading"><span class="pg-workspace-shortcut-icon">@svg('heroicon-o-building-storefront')</span><small>{{ $ownBox->type }}</small></div>
+                        <strong>{{ $ownBox->name }}</strong>
+                        @if ($ownBox->id === $workspace['box_id'])
+                            <span class="pg-workspace-current-badge">@svg('heroicon-o-check-circle') Estás aquí</span>
+                        @else
+                            <x-filament::button color="gray" size="sm" wire:click="resumeBox({{ $ownBox->id }})" wire:loading.attr="disabled" wire:target="resumeBox">Ir a esta caja</x-filament::button>
+                        @endif
+                    </article>
 
                 @endforeach
+
+                @if ($workspace['own_card_session_open'])
+                    <article class="pg-workspace-card-shortcut">
+                        <div class="pg-workspace-shortcut-heading"><span class="pg-workspace-shortcut-icon">@svg('heroicon-o-shopping-bag')</span><small>Tarjetas</small></div>
+                        <strong>Venta rápida</strong>
+                        <x-filament::button tag="a" :href="\App\Filament\Pages\Tarjetas\QuickCardSale::getUrl()" color="primary" size="sm" icon="heroicon-o-arrow-right" icon-position="after">Ir a Tarjetas</x-filament::button>
+                    </article>
+                @endif
 
             </div></section>
 
@@ -139,7 +155,9 @@
 
             <section class="pg-workspace-card"><header><h3>Información de la sesión</h3></header><div class="pg-workspace-information"><p>Abierta por <strong>{{ $workspace['cashier'] }}</strong></p><p>Apertura: <strong>{{ $workspace['opened_at'] }}</strong></p>
                 <p>Tiempo abierta: <strong x-text="elapsed">{{ $workspace['elapsed_label'] }}</strong></p>
-                @if ($workspace['session_timing']['status'] === 'PAUSED')
+                @if ($workspace['session_timing']['status'] === 'EXEMPT')
+                    <p>Administración: sin restricciones de horario ni jornada.</p>
+                @elseif ($workspace['session_timing']['status'] === 'PAUSED')
                     <p>Control horario desactivado durante las pruebas.</p>
                 @elseif ($workspace['session_timing']['status'] === 'TURN_DISABLED')
                     <p>Control de horario desactivado para este turno.</p>

@@ -9,6 +9,7 @@ use App\Domain\ControlHorario\Models\CashBoxWorkdayContinuity;
 use App\Domain\ControlHorario\Models\ScheduledWorkday;
 use App\Domain\ControlHorario\Models\TimeIncident;
 use App\Domain\ControlHorario\Queries\ScheduleConfiguration;
+use App\Models\User;
 
 /** Read-only projection; the workspace authorizes the session before calling. */
 class CashBoxSessionTimingQuery
@@ -17,6 +18,10 @@ class CashBoxSessionTimingQuery
     {
         $empty = ['status' => 'NO_SCHEDULE', 'scheduled_start' => null, 'scheduled_end' => null,
             'delay_minutes' => null, 'reference_opened_at' => null, 'reference_is_this_box' => false, 'continuity' => false];
+
+        if ($session && app(ScheduleConfiguration::class)->exempts(User::findOrFail($session->user_id))) {
+            return array_replace($empty, ['status' => 'EXEMPT']);
+        }
 
         return app(CashBoxScheduleSafety::class)->attempt(fn (): array => $this->evaluateTiming($session, $empty), array_replace($empty, ['status' => 'PENDING']));
     }
@@ -42,7 +47,7 @@ class CashBoxSessionTimingQuery
             return $empty;
         }
         $day = ScheduledWorkday::whereKey($dayId)->where('user_id', $session->user_id)
-            ->first(['id', 'period', 'starts_at', 'ends_at']);
+            ->first(['id', 'user_id', 'period', 'starts_at', 'ends_at']);
         if (! $day) {
             return $empty;
         }

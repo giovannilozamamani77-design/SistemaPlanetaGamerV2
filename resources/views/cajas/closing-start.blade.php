@@ -70,7 +70,13 @@
             <div class="pg-closing-start-footer"><x-filament::button color="gray" size="lg" icon="heroicon-o-arrow-left" wire:click="previousStep">Atrás</x-filament::button><x-filament::button size="lg" icon="heroicon-o-arrow-right" icon-position="after" wire:click="nextStep" wire:loading.attr="disabled">Ver resumen</x-filament::button></div>
         @else
             @include('cajas.closing-summary')
-            <div class="pg-closing-start-footer"><x-filament::button color="gray" size="lg" icon="heroicon-o-arrow-left" wire:click="previousStep">Atrás</x-filament::button><p class="pg-closing-start-note">Revisa los datos. Solo el botón de confirmación registra el cierre definitivo.</p></div>
+            <p class="pg-closing-start-note">Revisa los datos. Solo el botón de confirmación registra el cierre definitivo.</p>
+            <div class="pg-closing-start-footer">
+                <x-filament::button color="gray" size="lg" icon="heroicon-o-arrow-left" wire:click="previousStep">Atrás</x-filament::button>
+                @if (isset($this->context['shifts'][$period ?? '']) && $this->preview['valid'] && $this->counterPreview['valid'] && !$this->context['shifts'][$period]['liquidates'])
+                    <x-filament::button size="lg" wire:click="confirmClosing" wire:loading.attr="disabled" icon="heroicon-o-check">Confirmar cierre</x-filament::button>
+                @endif
+            </div>
         @endif
         @include('arqueos.cash-count-modal')
         @include('liquidaciones.closing-preview-modal')

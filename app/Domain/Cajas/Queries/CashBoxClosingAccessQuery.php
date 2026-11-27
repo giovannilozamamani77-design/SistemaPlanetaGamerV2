@@ -25,6 +25,10 @@ class CashBoxClosingAccessQuery
         $empty = ['allowed' => true, 'early' => false, 'minutes' => 0, 'departure_minutes' => 0, 'period' => $period,
             'workday_id' => null, 'closing_from' => null, 'request' => null, 'message' => null];
 
+        if (app(ScheduleConfiguration::class)->exempts(User::findOrFail($actor->id))) {
+            return $empty;
+        }
+
         return app(CashBoxScheduleSafety::class)->attempt(
             fn (): array => $this->evaluateTiming($actor, $sessionId, $period, $context, $session, $empty),
             array_replace($empty, ['schedule_unavailable' => true, 'message' => 'Horario no disponible. El cierre financiero puede continuar.']), preserveRejections: true

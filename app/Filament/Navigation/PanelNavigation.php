@@ -15,7 +15,9 @@ final class PanelNavigation
         return [
             NavigationGroup::make('Cajas')->icon(Heroicon::OutlinedBuildingStorefront)->collapsible(),
             NavigationGroup::make('Tarjetas')->icon(Heroicon::OutlinedRectangleStack)->collapsible(),
+            NavigationGroup::make('Préstamos')->icon(Heroicon::OutlinedCurrencyDollar)->collapsible(),
             NavigationGroup::make('Accesorios')->icon(Heroicon::OutlinedShoppingBag)->collapsible(),
+            NavigationGroup::make('Comisiones')->icon(Heroicon::OutlinedCalculator)->collapsible(),
             NavigationGroup::make('Reposiciones de caja')->icon(Heroicon::OutlinedBanknotes)->collapsible(),
             NavigationGroup::make('Personal')->icon(Heroicon::OutlinedUsers)->collapsible(),
             NavigationGroup::make('Reportes')->icon(Heroicon::OutlinedChartBarSquare)->collapsible(),

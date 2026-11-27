@@ -4,6 +4,7 @@ namespace App\Domain\ControlHorario\Queries;
 
 use App\Domain\Configuraciones\Queries\PersonnelRules;
 use App\Domain\ControlHorario\Models\ScheduledWorkday;
+use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\ValidationException;
@@ -60,7 +61,12 @@ class ScheduleConfiguration
 
     public function controlsWorkday(ScheduledWorkday $day): bool
     {
-        return $this->periodEnabled($day->period, app(PersonnelRules::class)->at($day->starts_at));
+        return ! $this->exempts(User::findOrFail($day->user_id)) && $this->periodEnabled($day->period, app(PersonnelRules::class)->at($day->starts_at));
+    }
+
+    public function exempts(User $user): bool
+    {
+        return $user->hasRole('administrador');
     }
 
     public function enabled(): bool

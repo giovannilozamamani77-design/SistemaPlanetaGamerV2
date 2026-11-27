@@ -46,6 +46,11 @@ class ProcessCashBoxScheduleEventAction
         if (in_array($source->status, ['DONE', 'SKIPPED'], true)) {
             return;
         }
+        if (app(ScheduleConfiguration::class)->exempts(User::findOrFail($source->user_id))) {
+            $source->update(['status' => 'SKIPPED', 'error_code' => null, 'processed_at' => now('UTC')]);
+
+            return;
+        }
         if ($source->kind === 'OPENING' && ! app(ScheduleConfiguration::class)->allows(CashBoxSession::findOrFail($source->cash_box_session_id)->cash_box_id)) {
             return;
         }

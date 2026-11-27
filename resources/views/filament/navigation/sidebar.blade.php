@@ -4,7 +4,6 @@
         use Filament\Support\Facades\FilamentView;
         use Filament\Support\Icons\Heroicon;
         use Filament\View\PanelsRenderHook;
-        $navigation = array_values(filament()->getNavigation());
     @endphp
     <aside
         id="fi-main-sidebar"
@@ -30,8 +29,9 @@
         <nav
             class="fi-sidebar-nav pg-sidebar-nav"
             aria-label="Navegación del sistema"
+            wire:key="pg-sidebar-navigation-{{ filament()->getId() }}-{{ auth()->id() }}-{{ $navigationSession }}"
             data-sidebar-scroll
-            data-scroll-key="pg-sidebar-scroll:{{ filament()->getId() }}:{{ filament()->auth()->id() }}"
+            data-scroll-key="pg-sidebar-scroll:{{ filament()->getId() }}:{{ filament()->auth()->id() }}:{{ $navigationSession }}"
             x-data="{
                 restoring: true,
                 init() {
@@ -58,65 +58,41 @@
             x-on:livewire:navigating.document="remember()"
         >
             {{ FilamentView::renderHook(PanelsRenderHook::SIDEBAR_NAV_START) }}
-            @foreach ($navigation as $group)
-                @php
-                    $groupLabel = $group->getLabel();
-                    $groupText = trim(strip_tags($groupLabel instanceof \Illuminate\Contracts\Support\Htmlable ? $groupLabel->toHtml() : ($groupLabel ?? '')));
-                    $groupId = 'pg-group-'.substr(hash('sha256', $groupText), 0, 12);
-                @endphp
-                @if (blank($groupText))
-                    <div class="pg-nav-heading" x-show="$store.sidebar.isOpen">General</div>
-                    @foreach ($group->getItems() as $item)
-                        @include('filament.navigation.item', ['item' => $item])
-                    @endforeach
-                @else
-                    @if ($loop->first || blank($navigation[$loop->index - 1]->getLabel()))
-                        <div class="pg-nav-heading" x-show="$store.sidebar.isOpen">Gestión</div>
-                    @endif
-                    <section class="pg-nav-group" aria-label="{{ $groupText }}">
-                        <div x-show="$store.sidebar.isOpen">
-                            <button
-                                type="button"
-                                @class(['pg-group-button', 'pg-active' => $group->isActive()])
-                                aria-controls="{{ $groupId }}"
-                                x-bind:aria-expanded="! $store.sidebar.groupIsCollapsed(@js($groupText))"
-                                x-on:click="$store.sidebar.toggleCollapsedGroup(@js($groupText))"
-                            >
-                                {{ \Filament\Support\generate_icon_html($group->getIcon() ?? Heroicon::OutlinedFolder) }}
-                                <span>{{ $groupLabel }}</span>
-                                <span class="pg-group-chevron" x-bind:class="{ 'pg-rotated': $store.sidebar.groupIsCollapsed(@js($groupText)) }">
-                                    {{ \Filament\Support\generate_icon_html(Heroicon::OutlinedChevronUp) }}
-                                </span>
-                            </button>
-                            <div id="{{ $groupId }}" class="pg-group-items" x-show="! $store.sidebar.groupIsCollapsed(@js($groupText))">
-                                @foreach ($group->getItems() as $item)
-                                    @include('filament.navigation.item', ['item' => $item])
-                                @endforeach
+            @foreach ($navigationSections as $section)
+                <div class="pg-nav-heading" x-show="$store.sidebar.isOpen">{{ $section['label'] }}</div>
+                @foreach ($section['children'] as $node)
+                    @if (isset($node['item']))
+                        @include('filament.navigation.item', ['item' => $node['item']])
+                    @else
+                        <section class="pg-nav-group" aria-label="{{ $node['label'] }}" data-nav-group="{{ $node['key'] }}">
+                            <div x-show="$store.sidebar.isOpen">
+                                @include('filament.navigation.branch', ['node' => $node, 'depth' => 0, 'variant' => 'expanded'])
                             </div>
-                        </div>
-                        <div x-show="! $store.sidebar.isOpen" x-cloak class="pg-compact-group">
-                            <x-filament::dropdown placement="right-start" teleport>
-                                <x-slot name="trigger">
-                                    <button
-                                        type="button"
-                                        @class(['pg-group-button', 'pg-active' => $group->isActive()])
-                                        aria-label="{{ $groupText }}"
-                                        x-tooltip="{ content: @js($groupText), placement: 'right', theme: $store.theme }"
-                                    >
-                                        {{ \Filament\Support\generate_icon_html($group->getIcon() ?? Heroicon::OutlinedFolder) }}
-                                    </button>
-                                </x-slot>
-                                <div class="pg-nav-flyout">
-                                    <div class="pg-flyout-heading">{{ $groupLabel }}</div>
-                                    @foreach ($group->getItems() as $item)
-                                        @include('filament.navigation.item', ['item' => $item])
-                                    @endforeach
-                                </div>
-                            </x-filament::dropdown>
-                        </div>
-                    </section>
-                @endif
+                            <div x-show="!$store.sidebar.isOpen" x-cloak class="pg-compact-group">
+                                <x-filament::dropdown placement="right-start" teleport>
+                                    <x-slot name="trigger">
+                                        <button type="button" @class(['pg-group-button', 'pg-active' => $node['active']]) aria-label="{{ $node['label'] }}"
+                                            x-tooltip="{ content: @js($node['label']), placement: 'right', theme: $store.theme }">
+                                            {{ \Filament\Support\generate_icon_html($node['icon']) }}
+                                        </button>
+                                    </x-slot>
+                                    <div class="pg-nav-flyout">
+                                        <div class="pg-flyout-heading">{{ $node['label'] }}</div>
+                                        @foreach ($node['children'] as $child)
+                                            @if (isset($child['item']))
+                                                @include('filament.navigation.item', ['item' => $child['item']])
+                                            @else
+                                                @include('filament.navigation.branch', ['node' => $child, 'depth' => 1, 'variant' => 'compact'])
+                                            @endif
+                                        @endforeach
+                                    </div>
+                                </x-filament::dropdown>
+                            </div>
+                        </section>
+                    @endif
+                @endforeach
             @endforeach
+
             {{ FilamentView::renderHook(PanelsRenderHook::SIDEBAR_NAV_END) }}
         </nav>
         <footer class="pg-sidebar-footer">

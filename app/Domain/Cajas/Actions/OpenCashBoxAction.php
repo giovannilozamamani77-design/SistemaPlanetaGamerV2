@@ -72,7 +72,7 @@ class OpenCashBoxAction
         }
         $hash = hash('sha256', json_encode($payload, JSON_THROW_ON_ERROR));
 
-        $captureSchedule = app(CashBoxScheduleSafety::class)->attempt(fn (): bool => app(ScheduleConfiguration::class)->allows($access->cash_box_id), false);
+        $captureSchedule = ! app(ScheduleConfiguration::class)->exempts($user) && app(CashBoxScheduleSafety::class)->attempt(fn (): bool => app(ScheduleConfiguration::class)->allows($access->cash_box_id), false);
         $session = DB::transaction(function () use ($user, $access, $v, $balances, $second, $reason, $hash, $count, $captureSchedule): CashBoxSession {
             $priorCustody = CashBoxSession::where('cash_box_id', $access->cash_box_id)->latest('id')->first();
             $users = User::whereIn('id', array_unique(array_filter([$user->id, $priorCustody?->user_id])))->orderBy('id')->lockForUpdate()->get()->keyBy('id');

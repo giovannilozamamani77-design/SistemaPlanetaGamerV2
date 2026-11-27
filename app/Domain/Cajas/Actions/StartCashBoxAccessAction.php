@@ -35,7 +35,7 @@ class StartCashBoxAccessAction
         $instant = now('UTC')->toImmutable();
         $day = null;
         [$proof, $instant, $day] = app(CashBoxScheduleSafety::class)->attempt(function () use ($box, $user, $requestKey, $proof, $instant, $day): array {
-            if (app(ScheduleConfiguration::class)->allows($box->id)) {
+            if (! app(ScheduleConfiguration::class)->exempts($user) && app(ScheduleConfiguration::class)->allows($box->id)) {
                 $event = CashBoxScheduleEvent::firstOrCreate(['source_key' => 'pin:'.$user->id.':'.$requestKey],
                     ['user_id' => $user->id, 'kind' => 'PIN', 'pin_audit_id' => $proof, 'occurred_at' => $instant]);
                 $proof = $event->pin_audit_id;

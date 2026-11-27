@@ -9,6 +9,8 @@ use App\Domain\Cajas\Models\CashBoxConfiguration;
 use App\Domain\Cajas\Models\CashBoxCorrection;
 use App\Domain\Cajas\Models\CashBoxOperation;
 use App\Domain\Cajas\Models\CashBoxSession;
+use App\Domain\Tarjetas\Models\CardProduct;
+use App\Domain\Tarjetas\Queries\CardStoreSessionQuery;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Gate;
@@ -59,6 +61,12 @@ class CashBoxWorkspaceQuery
             ->where('active_session.user_id', $user->id)->where('active_session.status', 'ABIERTA')->whereNotNull('active_session.active_slot')
             ->orderBy('cash_boxes.name')->get(['cash_boxes.id', 'cash_boxes.code', 'cash_boxes.name', 'cash_boxes.type', 'active_session.opened_at as session_opened_at']) : collect();
 
+        $ownCardSessionOpen = false;
+        if ($session && Gate::forUser($user)->allows('sell', CardProduct::class)) {
+            $cardStatus = app(CardStoreSessionQuery::class)->status($user);
+            $ownCardSessionOpen = $cardStatus['is_owner'] && $cardStatus['session']->closed_at === null;
+        }
+
         $fees = $session ? (int) CashBoxOperation::where('cash_box_session_id', $session->id)->where('status', 'VIGENTE')->sum('fee_cents') : 0;
         $openingSurplus = (int) ($session?->comparison['opening_surplus_cents'] ?? 0);
 
@@ -67,7 +75,7 @@ class CashBoxWorkspaceQuery
         $belowCapital = $hasPrevious && array_sum($access->expected_balances) < $capitalFloor;
         $requiredOpeningTotal = max($capitalFloor, $hasPrevious ? array_sum($access->expected_balances) : $capitalFloor);
 
-        return ['opening_capital_floor' => $capitalFloor, 'opening_reference_below_capital' => $belowCapital, 'opening_required_total' => $requiredOpeningTotal, 'bcp_account_reference' => $box->family() === 'BCP' ? (trim((string) ($config->accounts['bcp']['reference'] ?? '')) ?: null) : null, 'reserved_funds' => app(ReservedCashBoxFunds::class)->forBox($box->id), 'box_id' => $box->id, 'cashier' => $user->name, 'opening_total' => $session ? (int) array_sum($session->opening_balances) : null, 'expected_total' => $session ? (int) array_sum($session->current_balances ?? $session->opening_balances) : null, 'commission_total' => $fees, 'opening_surplus' => $openingSurplus, 'commission_and_surplus_total' => $fees + $openingSurplus, 'receipt_classification' => $session?->comparison['receipt_classification'] ?? null, 'elapsed_seconds' => $session ? max(0, now()->getTimestamp() - $session->opened_at->getTimestamp()) : 0, 'elapsed_label' => intdiv($minutes, 60).' h '.($minutes % 60).' min', 'own_boxes' => $ownBoxes, 'opening_count_details' => $session?->comparison['count_details'] ?? null, 'opening_balances' => $session?->opening_balances, 'box' => $box->name, 'type' => $box->family(), 'accounts' => $config->accounts,
+        return ['opening_capital_floor' => $capitalFloor, 'opening_reference_below_capital' => $belowCapital, 'opening_required_total' => $requiredOpeningTotal, 'bcp_account_reference' => $box->family() === 'BCP' ? (trim((string) ($config->accounts['bcp']['reference'] ?? '')) ?: null) : null, 'reserved_funds' => app(ReservedCashBoxFunds::class)->forBox($box->id), 'box_id' => $box->id, 'cashier' => $user->name, 'opening_total' => $session ? (int) array_sum($session->opening_balances) : null, 'expected_total' => $session ? (int) array_sum($session->current_balances ?? $session->opening_balances) : null, 'commission_total' => $fees, 'opening_surplus' => $openingSurplus, 'commission_and_surplus_total' => $fees + $openingSurplus, 'receipt_classification' => $session?->comparison['receipt_classification'] ?? null, 'elapsed_seconds' => $session ? max(0, now()->getTimestamp() - $session->opened_at->getTimestamp()) : 0, 'elapsed_label' => intdiv($minutes, 60).' h '.($minutes % 60).' min', 'own_boxes' => $ownBoxes, 'own_card_session_open' => $ownCardSessionOpen, 'opening_count_details' => $session?->comparison['count_details'] ?? null, 'opening_balances' => $session?->opening_balances, 'box' => $box->name, 'type' => $box->family(), 'accounts' => $config->accounts,
             'base_capital' => (int) $config->base_capital_cents, 'operating_capital' => $session ? (int) ($session->operating_capital_cents ?? $session->base_capital_cents) : app(CashBoxOperatingCapital::class)->amount($box->id, $config->base_capital_cents), 'temporary_funds' => app(CashBoxOperatingCapital::class)->funds($box->id), 'first_count' => ! $session && $config->first_count_pending && ! CashBoxSession::where('cash_box_id', $box->id)->exists(),
             'expected' => $session?->expected_balances ?? $access->expected_balances, 'session_id' => $session?->id,
             'balances' => $session ? ($session->current_balances ?? $session->opening_balances) : null,

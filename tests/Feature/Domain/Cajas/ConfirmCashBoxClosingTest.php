@@ -72,7 +72,7 @@ use Livewire\Livewire;
 
 uses(RefreshDatabase::class);
 
-function c80OpenFixture(string $source = 'bcp', ?string $destinationName = null): array
+function c80OpenFixture(string $source = 'bcp', ?string $destinationName = null, bool $scheduleControlled = false): array
 {
     test()->travelTo(CarbonImmutable::parse('2026-10-20 08:00:00', 'America/La_Paz'));
     expect(config('database.connections.sqlite.database'))->toBe(':memory:');
@@ -100,6 +100,11 @@ function c80OpenFixture(string $source = 'bcp', ?string $destinationName = null)
     $access = app(StartCashBoxAccessAction::class)->execute($user, $box, '1234', (string) Str::uuid());
     $session = app(OpenCashBoxAction::class)->execute($user, $access->id, ['balances' => ['bcp' => '15000', 'efectivo' => '2000', 'yape' => '3000'], 'request_key' => (string) Str::uuid()]);
     Filament::setCurrentPanel(Filament::getPanel('inicio'));
+    if ($scheduleControlled) {
+        $reviewer = User::factory()->create(['pin_hash' => Hash::make('1234')]);
+        $reviewer->assignRole('administrador');
+        $user->syncRoles(['cajera']);
+    }
     test()->actingAs($user);
 
     return [$user, $box, $session];
@@ -107,7 +112,8 @@ function c80OpenFixture(string $source = 'bcp', ?string $destinationName = null)
 
 function c80Confirmation($user, $session): array
 {
-    $account = app(SetCashBoxCommissionAccountAction::class)->execute($user, [
+    $accountActor = $user->hasRole('administrador') ? $user : User::role('administrador')->firstOrFail();
+    $account = app(SetCashBoxCommissionAccountAction::class)->execute($accountActor, [
         'destination' => '70000000', 'holder_name' => 'Titular ficticio', 'reason' => 'Cuenta aislada de prueba', 'pin' => '1234', 'request_key' => (string) Str::uuid(),
     ]);
 
@@ -192,7 +198,7 @@ it('rejects another owner duplicate request payload and a second closing under a
 });
 
 it('blocks early closing and unresolved corrections without freezing the open box', function () {
-    [$user, $box, $session] = c80OpenFixture();
+    [$user, $box, $session] = c80OpenFixture(scheduleControlled: true);
     $data = c80Confirmation($user, $session);
     $action = app(ConfirmCashBoxClosingAction::class);
     expect(fn () => $action->execute($user, $session->id, $data))->toThrow(ValidationException::class);
@@ -339,7 +345,7 @@ it('preserves the commission operation and refuses further commissions after the
 });
 
 it('records an authorized early closing without treating an unapproved request as permission', function () {
-    [$user, $box, $session] = c80OpenFixture();
+    [$user, $box, $session] = c80OpenFixture(scheduleControlled: true);
     $data = c80Confirmation($user, $session);
     DB::table('cash_box_early_requests')->insert(['cash_box_session_id' => $session->id, 'period' => 'tarde', 'reason' => 'Salida ficticia autorizada', 'status' => 'PENDIENTE', 'created_at' => now()]);
     expect(fn () => app(ConfirmCashBoxClosingAction::class)->execute($user, $session->id, $data))->toThrow(ValidationException::class);
@@ -401,7 +407,7 @@ it('restores only real missing capital once and preserves the cashiers original 
 });
 
 it('warns against transferring while the closing is premature or stale', function () {
-    [$user, $box, $session] = c80OpenFixture();
+    [$user, $box, $session] = c80OpenFixture(scheduleControlled: true);
     c80Confirmation($user, $session);
     Livewire::test(CashBoxClosingStart::class, ['cashBoxSession' => $session->id])->assertRedirect(CashBoxOperations::getUrl(['cashBox' => $box->id]));
     $this->travelTo(now('America/La_Paz')->setTime(20, 0));
@@ -1012,7 +1018,7 @@ it('C104 reflects a real pending closing and its authorization without changing 
 });
 
 it('C116 records only an effective authorized early departure and retries a failed time evaluation without undoing closing', function () {
-    [$user, $box, $session] = c80OpenFixture();
+    [$user, $box, $session] = c80OpenFixture(scheduleControlled: true);
     $day = ScheduledWorkday::create(['user_id' => $user->id, 'created_by' => $user->id, 'work_date' => '2026-10-20',
         'period' => 'manana', 'starts_at' => now('UTC'), 'ends_at' => now('UTC')->addMinute()]);
     DB::table('personnel_rule_versions')->insert(['created_by' => $user->id, 'request_key' => (string) Str::uuid(), 'reason' => 'QA un minuto',
@@ -1044,7 +1050,7 @@ it('C116 records only an effective authorized early departure and retries a fail
 });
 
 it('C116 cancels a one minute closing without saving and can then close normally at its exact limit', function () {
-    [$user, $box, $session] = c80OpenFixture();
+    [$user, $box, $session] = c80OpenFixture(scheduleControlled: true);
     $day = ScheduledWorkday::create(['user_id' => $user->id, 'created_by' => $user->id, 'work_date' => '2026-10-20',
         'period' => 'manana', 'starts_at' => now('UTC'), 'ends_at' => now('UTC')->addMinute()]);
     DB::table('personnel_rule_versions')->insert(['created_by' => $user->id, 'request_key' => (string) Str::uuid(), 'reason' => 'QA cierre un minuto',
@@ -1124,9 +1130,9 @@ it('C394 preserves an operation and its retry when schedule capture fails', func
 })->with(['quick', 'movement']);
 
 it('C394 closes with financial safeguards when schedule evaluation fails', function () {
-    [$user, $box, $session] = c80OpenFixture();
+    [$user, $box, $session] = c80OpenFixture(scheduleControlled: true);
     $data = [...c80Confirmation($user, $session), 'period' => 'manana', 'liquidate' => false, 'balances' => ['efectivo' => '2000', 'bcp' => '15000', 'yape' => '3000'], 'amount_cents' => 0, 'transferred' => false];
-    $this->mock(ScheduleConfiguration::class)->shouldReceive('allows')->andThrow(new RuntimeException('Schedule unavailable'));
+    $this->partialMock(ScheduleConfiguration::class)->shouldReceive('allows')->andThrow(new RuntimeException('Schedule unavailable'));
     expect(fn () => app(ConfirmCashBoxClosingAction::class)->execute($user, $session->id, [...$data, 'expected_revision' => 999]))->toThrow(ValidationException::class);
     $this->assertDatabaseCount('cash_box_closes', 0);
     $close = app(ConfirmCashBoxClosingAction::class)->execute($user, $session->id, $data);
@@ -1162,7 +1168,7 @@ it('C394 commits closing even when recording worked-time proof fails', function 
 });
 
 it('C394 recovers an approved early closing proof after event storage failed without closing twice', function () {
-    [$user, $box, $session] = c80OpenFixture();
+    [$user, $box, $session] = c80OpenFixture(scheduleControlled: true);
     $day = ScheduledWorkday::create(['user_id' => $user->id, 'created_by' => $user->id, 'work_date' => '2026-10-20', 'period' => 'manana', 'starts_at' => now('UTC'), 'ends_at' => now('UTC')->addMinute()]);
     DB::table('personnel_rule_versions')->insert(['created_by' => $user->id, 'request_key' => (string) Str::uuid(), 'reason' => 'Margen de prueba', 'values' => json_encode(['morning_closing_minutes' => 0]), 'effective_from' => now()->subDay(), 'created_at' => now(), 'updated_at' => now()]);
     app(PersonnelRules::class)->forget();
@@ -1182,4 +1188,16 @@ it('C394 recovers an approved early closing proof after event storage failed wit
     expect(CashBoxScheduleEvent::where('source_key', 'closing:'.$close->id)->sole()->status)->toBe('DONE');
     $this->assertDatabaseCount('cash_box_closes', 1);
     $this->assertDatabaseCount('time_movements', 1);
+});
+
+it('allows administrators to confirm a financial closing before shift end without requesting time permission', function () {
+    [$user, $box, $session] = c80OpenFixture();
+    $data = [...c80Confirmation($user, $session), 'balances' => ['efectivo' => '5000', 'bcp' => '15000', 'yape' => '0'], 'amount_cents' => 0];
+
+    $close = app(ConfirmCashBoxClosingAction::class)->execute($user, $session->id, $data);
+
+    expect($session->fresh()->status)->toBe('CERRADA');
+    expect($close->difference_cents)->toBe(0);
+    $this->assertDatabaseCount('cash_box_early_requests', 0);
+    $this->assertDatabaseCount('time_incidents', 0);
 });

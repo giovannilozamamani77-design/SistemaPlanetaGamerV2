@@ -58,3 +58,13 @@ test('saves before link navigation and page exit as well as scrolling without ne
     assert.match(blade, /x-on:livewire:navigating\.document="remember\(\)"/);
     assert.doesNotMatch(source, /\$wire|fetch\(|setInterval/);
 });
+
+test('keeps the scroll within one login and starts at the top after logging in again', () => {
+    const storage = memory();
+    const current = setup(storage, 'pg-sidebar-scroll:inicio:1:login-a');
+    current.nav.scrollTop = 830;
+    current.view.remember();
+    assert.equal(setup(storage, 'pg-sidebar-scroll:inicio:1:login-a').nav.scrollTop, 830);
+    assert.equal(setup(storage, 'pg-sidebar-scroll:inicio:1:login-b').nav.scrollTop, 0);
+    assert.equal(setup(storage, 'pg-sidebar-scroll:inicio:2:login-c').nav.scrollTop, 0);
+});

@@ -35,7 +35,7 @@
             <strong>{{ $this->context['shifts'][$period]['liquidates'] ? 'Liquidación requerida' : 'Sin liquidación' }}</strong>
             <p>{{ $this->context['shifts'][$period]['liquidates'] ? 'Este turno está configurado para liquidar antes de completar el cierre.' : 'Este turno permite finalizar sin liquidar, sujeto a las validaciones del cierre.' }}</p>
             @if ($this->context['shifts'][$period]['liquidates'])<x-filament::button wire:click="openLiquidationPreview" wire:loading.attr="disabled" icon="heroicon-o-qr-code">Realizar liquidación</x-filament::button>
-            @else<x-filament::button wire:click="confirmClosing" wire:loading.attr="disabled" icon="heroicon-o-check">Confirmar cierre</x-filament::button>@endif
+            @endif
             @error('liquidation')<p role="alert" class="pg-closing-error">{{ $message }}</p>@enderror
         </div>
     </section>

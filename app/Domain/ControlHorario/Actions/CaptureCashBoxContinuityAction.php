@@ -79,7 +79,7 @@ class CaptureCashBoxContinuityAction
 
     private function capture(User $actor, CashBoxSession $session, CarbonImmutable $instant, string $kind, ?int $operationId = null): void
     {
-        if (! app(ScheduleConfiguration::class)->allows($session->cash_box_id)) {
+        if (app(ScheduleConfiguration::class)->exempts($actor) || ! app(ScheduleConfiguration::class)->allows($session->cash_box_id)) {
             return;
         }
         if ($instant > now('UTC') || $instant < $session->opened_at || ($session->closed_at && $instant > $session->closed_at)) {

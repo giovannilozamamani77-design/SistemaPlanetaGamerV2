@@ -16,8 +16,11 @@ use App\Domain\Cajas\Models\CashBoxSession;
 use App\Domain\Cajas\Queries\CashBoxWorkspaceQuery;
 use App\Domain\Cajas\Queries\ReceiptObservationsQuery;
 use App\Domain\ControlHorario\Models\ScheduledWorkday;
+use App\Domain\Tarjetas\Models\CardStore;
+use App\Domain\Tarjetas\Models\CardStoreSession;
 use App\Filament\Pages\Cajas\CashBoxCatalog;
 use App\Filament\Pages\Cajas\CashBoxOperations;
+use App\Filament\Pages\Tarjetas\QuickCardSale;
 use App\Filament\Resources\Cajas\CashBoxes\Pages\ListCashBoxes;
 use App\Filament\Support\Cajas\CashBoxComponentIcon;
 use App\Livewire\Cajas\CorrectionAlerts;
@@ -27,6 +30,7 @@ use Carbon\CarbonImmutable;
 use Database\Seeders\Cajas\CajasPermissionsSeeder;
 use Database\Seeders\ControlHorario\ControlHorarioPermissionsSeeder;
 use Database\Seeders\Incidencias\IncidenciasPermissionsSeeder;
+use Database\Seeders\Tarjetas\CardSalesPermissionsSeeder;
 use Database\Seeders\Usuarios\UsuariosPermissionsSeeder;
 use Filament\Facades\Filament;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -766,4 +770,35 @@ it('invalidates an opening count only when manual cash changes and blocks its us
     $page->set('cashCountQuantities.b100', '20')->call('applyCashCount')->set('openingBalances.efectivo', '1999')->assertSet('acceptedCashCount', null)
         ->call('openCashCount')->call('dismissCashCount')->callAction('salirDeVista')->assertSet('acceptedCashCount', null)->assertSet('cashCountOpen', false);
     $this->assertDatabaseCount('cash_box_sessions', 0);
+});
+
+it('shows card shortcut only for the owners open card session and permission without changing cash', function () {
+    $this->seed(CardSalesPermissionsSeeder::class);
+    $user = c2uiUser();
+    $box = c2uiBox();
+    $access = app(StartCashBoxAccessAction::class)->execute($user, $box, '1234', (string) Str::uuid());
+    $session = app(OpenCashBoxAction::class)->execute($user, $access->id, ['balances' => ['efectivo' => '2000', 'bcp' => '15000', 'yape' => '3000'], 'request_key' => (string) Str::uuid()]);
+    $before = $session->getRawOriginal();
+    $this->actingAs($user);
+
+    Livewire::test(CashBoxOperations::class)->assertSuccessful()->assertDontSee('Ir a Tarjetas');
+    $store = CardStore::create(['code' => 'TIENDA', 'session_control_started_at' => now()]);
+    $other = c2uiUser();
+    $cardSession = CardStoreSession::create(['card_store_id' => $store->id, 'user_id' => $other->id, 'active_slot' => 1, 'opened_at' => now()]);
+    Livewire::test(CashBoxOperations::class)->assertSuccessful()->assertDontSee('Ir a Tarjetas');
+    $cardSession->update(['active_slot' => null, 'closed_at' => now()]);
+    $cardSession = CardStoreSession::create(['card_store_id' => $store->id, 'user_id' => $user->id, 'active_slot' => 1, 'opened_at' => now()]);
+    $page = Livewire::test(CashBoxOperations::class)->assertSuccessful()->assertSee('Estás operando en')->assertSee('Estás aquí')->assertSee('Ir a Tarjetas')
+        ->assertSee(QuickCardSale::getUrl(), false);
+
+    expect($session->fresh()->getRawOriginal())->toBe($before);
+    $this->assertDatabaseCount('cash_box_sessions', 1);
+    $this->assertDatabaseCount('cash_box_operations', 0);
+    $cardSession->update(['active_slot' => null, 'closed_at' => now()]);
+    $page->call('$refresh')->assertDontSee('Ir a Tarjetas');
+    $cardSession->update(['active_slot' => 1, 'closed_at' => null]);
+    $user->syncRoles([]);
+    $user->givePermissionTo(['panel.acceder', 'cajas.operar']);
+    $this->actingAs($user->fresh());
+    Livewire::test(CashBoxOperations::class)->assertSuccessful()->assertDontSee('Ir a Tarjetas');
 });

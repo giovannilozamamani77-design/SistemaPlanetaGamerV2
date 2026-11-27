@@ -410,3 +410,13 @@
 .pg-closing-restoration-fields label { display:grid; gap:6px; min-width:0; }
 .pg-closing-restoration-fields select { width:100%; color:inherit; background:var(--pg-surface); border:1px solid var(--pg-border); border-radius:8px; padding:8px; }
 @media(max-width:600px) { .pg-closing-restoration-fields { grid-template-columns:1fr; } }
+
+.pg-workspace-current-label { display:block; margin-bottom:6px; color:var(--pg-selected-text); font-size:11px; font-weight:750; letter-spacing:.08em; text-transform:uppercase; }
+.pg-workspace-own .is-current { border:2px solid var(--pg-selected-text); border-inline-start-width:5px; box-shadow:0 0 0 3px color-mix(in srgb,var(--pg-selected-text) 10%,transparent); }
+.pg-workspace-own .is-current strong { font-size:17px; }
+.pg-workspace-shortcut-heading { display:flex; align-items:center; gap:9px; }
+.pg-workspace-shortcut-icon { display:grid; place-items:center; width:30px; height:30px; border-radius:9px; background:var(--pg-selected); color:var(--pg-selected-text); flex-shrink:0; }
+.pg-workspace-shortcut-icon svg { width:17px; height:17px; }
+.pg-workspace-own .pg-workspace-current-badge { display:inline-flex; align-items:center; justify-self:start; gap:6px; padding:5px 9px; border-radius:999px; background:var(--pg-selected); color:var(--pg-selected-text); font-weight:700; }
+.pg-workspace-current-badge svg { width:15px; height:15px; }
+.pg-workspace-own .pg-workspace-card-shortcut { background:color-mix(in srgb,var(--pg-selected) 18%,var(--pg-surface)); }

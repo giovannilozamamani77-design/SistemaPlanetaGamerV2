@@ -477,3 +477,13 @@ body:has(.pg-profile-header) .pg-topbar { padding-block: 8px; }
 .pg-personnel-profile .pg-profile-footer { margin-top: 16px; padding: 14px 0 0; gap: 10px 18px; }
 
 .pg-admin-profile-header .pg-profile-identity > .fi-badge { margin-top: 24px; }
+
+/* Nested navigation keeps operation, supervision and configuration separate. */
+.pg-nav-branch .pg-group-items .pg-group-button { min-height:36px; gap:7px; padding:8px 9px; font-size:12px; }
+.pg-nav-branch[data-depth='1'] > .pg-group-button > .fi-icon { width:15px; height:15px; }
+.pg-nav-branch .pg-group-items { margin-inline-start:10px; padding-inline-start:9px; }
+.pg-nav-branch[data-depth='1'] .pg-nav-link { padding-inline:8px; }
+.pg-nav-branch .pg-nav-label { white-space:normal; }
+.pg-nav-flyout { width:min(310px, calc(100vw - 90px)); max-height:75dvh; overflow-y:auto; }
+.pg-nav-flyout .pg-group-button { justify-content:flex-start !important; }
+.pg-nav-flyout .pg-group-button .pg-nav-label { display:block !important; }

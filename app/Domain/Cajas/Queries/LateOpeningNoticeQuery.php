@@ -14,6 +14,9 @@ class LateOpeningNoticeQuery
     public function execute(User $actor, int $sessionId): ?array
     {
         app(CashBoxClosingStartQuery::class)->execute($actor, $sessionId);
+        if (app(ScheduleConfiguration::class)->exempts(User::findOrFail($actor->id))) {
+            return null;
+        }
         $session = CashBoxSession::findOrFail($sessionId);
 
         return app(CashBoxScheduleSafety::class)->attempt(fn (): ?array => $this->evaluateNotice($actor, $session));

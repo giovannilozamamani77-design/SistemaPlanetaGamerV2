@@ -39,7 +39,7 @@ class ProcessCashBoxContinuityAction
             return;
         }
         $source = CashBoxWorkdayContinuity::findOrFail($id);
-        if (! app(ScheduleConfiguration::class)->allows(CashBoxSession::findOrFail($source->cash_box_session_id)->cash_box_id)) {
+        if (app(ScheduleConfiguration::class)->exempts(User::findOrFail($source->user_id)) || ! app(ScheduleConfiguration::class)->allows(CashBoxSession::findOrFail($source->cash_box_session_id)->cash_box_id)) {
             return;
         }
         if ($source->status === 'DONE') {
