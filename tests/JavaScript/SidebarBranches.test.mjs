@@ -49,3 +49,20 @@ test('keeps branches usable when browser storage is blocked', () => {
     assert.doesNotThrow(() => current.toggle());
     assert.equal(current.open, true);
 });
+
+test('restores a branch after a click whose Alpine current element is its button', () => {
+    const memory = storage();
+    const key = 'inicio:user1:login-a:cash';
+    const current = branch(memory, key);
+    const clickScope = new Proxy(current, {
+        get(target, property, receiver) {
+            return property === '$el' ? { dataset: {} } : Reflect.get(target, property, receiver);
+        },
+    });
+
+    clickScope.toggle();
+
+    assert.equal(branch(memory, key).open, true);
+    clickScope.toggle();
+    assert.equal(branch(memory, key).open, false);
+});

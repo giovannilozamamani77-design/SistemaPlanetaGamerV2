@@ -127,19 +127,8 @@
 @media(max-width:42rem){.pg-loan-registration-heading>div{width:100%}.pg-loan-registration .pg-loan-available-capital{justify-content:space-between}.pg-loan-layout-switch{width:fit-content}}
 
 /* C243: optional cash-box workspace; same inputs, review and submit action. */
-.pg-loan-cashbox-metrics,.pg-loan-cashbox-only{display:none}
-.pg-loan-registration[data-layout=cashbox] .pg-loan-cashbox-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.85rem}
-.pg-loan-registration[data-layout=cashbox] .pg-loan-registration-heading>.pg-loan-available-capital{display:none}
-.pg-loan-cashbox-metrics article{--loan-metric:#60a5fa;display:flex;align-items:center;gap:.9rem;min-width:0;padding:1.1rem;border:1px solid color-mix(in srgb,var(--loan-metric) 35%,var(--pg-border));border-radius:1rem;background:linear-gradient(125deg,color-mix(in srgb,var(--loan-metric) 8%,var(--pg-surface)),var(--pg-surface))}
-.pg-loan-cashbox-metrics article[data-tone=capital]{--loan-metric:#a78bfa}
-.pg-loan-cashbox-metrics article[data-tone=interest]{--loan-metric:#24cbd0}
-.pg-loan-cashbox-metrics article[data-tone=total]{--loan-metric:#e9d931}
-.pg-loan-cashbox-metrics article[data-insufficient=true]{--loan-metric:#ef4444}
-.pg-loan-cashbox-metrics article>svg{box-sizing:content-box;width:1.15rem;height:1.15rem;flex-shrink:0;padding:.6rem;border-radius:.8rem;color:var(--loan-metric);background:color-mix(in srgb,var(--loan-metric) 12%,transparent)}
-.pg-loan-cashbox-metrics article>div{min-width:0}
-.pg-loan-cashbox-metrics span,.pg-loan-cashbox-metrics small{display:block;color:var(--pg-muted);font-size:.75rem}
-.pg-loan-cashbox-metrics strong{display:block;margin:.3rem 0;font-size:clamp(1.25rem,1.7vw,1.8rem);line-height:1.3;color:var(--pg-text);overflow-wrap:anywhere}
-.pg-loan-cashbox-metrics article[data-insufficient=true] strong{color:#ef4444}
+.pg-loan-cashbox-only{display:none}
+
 .pg-loan-registration[data-layout=cashbox] .pg-loan-form{display:grid;grid-template-columns:minmax(0,1fr) 17rem;gap:1.2rem;align-items:start}
 .pg-loan-registration[data-layout=cashbox] .pg-loan-form>.fi-sc{min-width:0;padding:1rem;border:1px solid var(--pg-border);border-radius:1rem;background:var(--pg-surface)}
 .pg-loan-registration[data-layout=cashbox] .pg-loan-registration-actions{position:sticky;top:5rem;padding:1rem;border:1px solid var(--pg-border);border-radius:1rem;background:var(--pg-surface)}
@@ -149,8 +138,10 @@
 .pg-loan-registration[data-layout=cashbox] .pg-loan-form-actions{flex-direction:column;margin-top:.85rem}
 .pg-loan-registration[data-layout=cashbox] .pg-loan-form-actions>*{width:100%;justify-content:center}
 .pg-loan-registration-help{border-top:1px solid var(--pg-border);margin-top:1rem;padding-top:1rem}
-.pg-loan-registration[data-layout=cashbox] .pg-loan-preview>div{display:none}
 .pg-loan-registration[data-layout=cashbox] .pg-loan-card{border-color:var(--pg-border);background:transparent;box-shadow:none}
 .pg-loan-registration[data-layout=cashbox] .pg-loan-card>.fi-section-header{background:transparent;border-bottom:0;padding-bottom:0}
-@media(max-width:80rem){.pg-loan-registration[data-layout=cashbox] .pg-loan-cashbox-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.pg-loan-registration[data-layout=cashbox] .pg-loan-form{grid-template-columns:minmax(0,1fr)}.pg-loan-registration[data-layout=cashbox] .pg-loan-registration-actions{position:static}.pg-loan-registration[data-layout=cashbox] .pg-loan-form-actions{flex-direction:row;flex-wrap:wrap}.pg-loan-registration[data-layout=cashbox] .pg-loan-form-actions>*{width:auto}}
-@media(max-width:42rem){.pg-loan-registration[data-layout=cashbox] .pg-loan-cashbox-metrics{grid-template-columns:minmax(0,1fr)}.pg-loan-registration[data-layout=cashbox] .pg-loan-form>.fi-sc{padding:.65rem}.pg-loan-layout-switch{flex-wrap:wrap}}
+@media(max-width:80rem){.pg-loan-registration[data-layout=cashbox] .pg-loan-form{grid-template-columns:minmax(0,1fr)}.pg-loan-registration[data-layout=cashbox] .pg-loan-registration-actions{position:static}.pg-loan-registration[data-layout=cashbox] .pg-loan-form-actions{flex-direction:row;flex-wrap:wrap}.pg-loan-registration[data-layout=cashbox] .pg-loan-form-actions>*{width:auto}}
+@media(max-width:42rem){.pg-loan-registration[data-layout=cashbox] .pg-loan-form>.fi-sc{padding:.65rem}.pg-loan-layout-switch{flex-wrap:wrap}}
+
+.pg-loan-registration-actions .pg-loan-available-capital { display:grid; gap:.35rem; padding:.85rem; margin:0 0 1rem; }
+.pg-loan-registration-actions .pg-loan-available-capital>strong { font-size:clamp(1.25rem,1.6vw,1.65rem); white-space:normal; overflow-wrap:anywhere; }

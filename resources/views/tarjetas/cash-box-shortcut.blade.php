@@ -15,17 +15,17 @@
             <div class="pg-cash-card-footer">
                 @if (! $status['initialized'])
                     @can('initialize', \App\Domain\Tarjetas\Models\CardProduct::class)
-                        <x-filament::link :href="\App\Filament\Pages\Tarjetas\StoreInventory::getUrl(['action' => 'initializeStore'])" icon="heroicon-o-clipboard-document-check">Cargar inventario inicial</x-filament::link>
+                        <x-filament::link class="pg-cash-card-entry" :href="\App\Filament\Pages\Tarjetas\StoreInventory::getUrl(['action' => 'initializeStore'])" icon="heroicon-o-clipboard-document-check">Cargar inventario inicial</x-filament::link>
                     @else
                         <span class="pg-cash-card-access">Solicita el conteo inicial a Administración.</span>
                     @endcan
                 @elseif (! $status['session'])
                     <span class="pg-cash-card-access"><x-heroicon-o-clipboard-document-check aria-hidden="true" />Conteo al abrir</span>
                     @can('openSession', \App\Domain\Tarjetas\Models\CardProduct::class)
-                        <x-filament::link :href="\App\Filament\Pages\Tarjetas\CardStoreOpening::getUrl()" icon="heroicon-o-arrow-right">Abrir Tarjetas</x-filament::link>
+                        <x-filament::link class="pg-cash-card-entry" :href="\App\Filament\Pages\Tarjetas\CardStoreOpening::getUrl()" icon="heroicon-o-arrow-right">Abrir Tarjetas</x-filament::link>
                     @endcan
                 @else
-                    <x-filament::link :href="\App\Filament\Pages\Tarjetas\QuickCardSale::getUrl()" icon="heroicon-o-arrow-right">{{ $status['is_owner'] ? 'Continuar ventas' : 'Ver Tarjetas' }}</x-filament::link>
+                    <x-filament::link class="pg-cash-card-entry" :href="\App\Filament\Pages\Tarjetas\QuickCardSale::getUrl()" icon="heroicon-o-arrow-right">{{ $status['is_owner'] ? 'Continuar ventas' : 'Ver Tarjetas' }}</x-filament::link>
                     @if ($status['is_owner'])
                         @can('closeSession', \App\Domain\Tarjetas\Models\CardProduct::class)
                             <x-filament::link :href="\App\Filament\Pages\Tarjetas\CardStoreClosing::getUrl()" icon="heroicon-o-lock-closed" color="danger">Cerrar Tarjetas</x-filament::link>

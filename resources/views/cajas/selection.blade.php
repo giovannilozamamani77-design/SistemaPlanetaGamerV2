@@ -1,19 +1,3 @@
-<div class="pg-cash-overview" aria-label="Resumen de cajas">
-
-    @foreach (['total' => ['Cajas habilitadas', 'heroicon-o-squares-2x2'], 'open' => ['En operación', 'heroicon-o-building-storefront'], 'closed' => ['Cerradas', 'heroicon-o-lock-closed'], 'pending' => ['No disponibles', 'heroicon-o-clock']] as $key => [$label, $icon])
-
-        <div class="pg-cash-metric pg-cash-metric-{{ $key }}">
-
-            <span class="pg-cash-metric-icon" aria-hidden="true">@svg($icon)</span>
-
-            <div><p>{{ $label }}</p><strong>{{ $summary[$key] }}</strong></div>
-
-        </div>
-
-    @endforeach
-
-</div>
-
 <div class="pg-cash-sections">
 
     @foreach ($groups as $family => $group)
@@ -64,7 +48,7 @@
 
                     <span class="pg-cash-card-access"><x-heroicon-o-key aria-hidden="true" /> {{ $card['record']->has_own_pending_close || $card['record']->has_own_open_session ? 'Sesión propia' : 'PIN para abrir' }}</span>
 
-                    {{ (clone $this->getTable()->getAction('ingresar'))->record($card['record'])->label($card['record']->has_own_pending_close ? 'Ingresar' : ($card['record']->has_own_open_session ? 'Continuar' : 'Ingresar'))->link()->icon('heroicon-o-arrow-right')->iconPosition(\Filament\Support\Enums\IconPosition::After) }}
+                    {{ (clone $this->getTable()->getAction('ingresar'))->record($card['record'])->extraAttributes(['class' => 'pg-cash-card-entry', 'aria-label' => e(($card['record']->has_own_open_session ? 'Continuar en ' : 'Ingresar a ').$card['record']->name)])->label($card['record']->has_own_pending_close ? 'Ingresar' : ($card['record']->has_own_open_session ? 'Continuar' : 'Ingresar'))->link()->icon('heroicon-o-arrow-right')->iconPosition(\Filament\Support\Enums\IconPosition::After) }}
 
                 </div>
 

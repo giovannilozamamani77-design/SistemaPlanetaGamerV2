@@ -190,11 +190,11 @@ it('shows receipt observations to administration without allowing cashier access
         ->toThrow(AuthorizationException::class);
 });
 
-it('shows all operational boxes by type with a state overview and no search or results controls', function () {
+it('shows all operational boxes by type without summary cards or search controls', function () {
     $this->actingAs(c2uiUser());
     $boxes = CashBox::factory()->count(6)->create();
     CashBox::factory()->create(['type' => 'TIGO_MONEY']);
-    $page = Livewire::test(CashBoxOperations::class)->assertSee('Agente BCP')->assertSee('Tigo Money')->assertSee('Cajas habilitadas')->assertSee('En operación')->assertSee('Cerradas')->assertSee('No disponibles')->assertDontSee('Cierre pendiente')
+    $page = Livewire::test(CashBoxOperations::class)->assertSee('Agente BCP')->assertSee('Tigo Money')->assertDontSee('Cajas habilitadas')->assertDontSee('En operación')->assertDontSee('Cerradas')->assertDontSee('No disponibles')->assertDontSee('Cierre pendiente')
         ->assertDontSee('Selecciona tu caja')->assertDontSee('Buscar caja')->assertDontSee('Showing 1');
     foreach ($boxes as $box) {
         $page->assertSee($box->name);
@@ -213,11 +213,14 @@ it('shows public occupation state without disclosing another cashiers name or ba
     $pending = Livewire::test(CashBoxOperations::class)->assertSee('No disponible')->assertDontSee('Cierre pendiente')->assertDontSee('PRIVATE-OWNER-NAME');
     expect($pending->instance()->selection()['summary'])->toBe(['total' => 1, 'open' => 0, 'pending' => 1, 'closed' => 0]);
 });
-it('escapes user supplied names in the cash box cards', function () {
+it('escapes user supplied names in the cash box cards', function (string $name, string $escaped) {
     $this->actingAs(c2uiUser());
-    CashBox::factory()->create(['name' => '<script>alert(1)</script>']);
-    Livewire::test(CashBoxOperations::class)->assertSee('&lt;script&gt;', false)->assertDontSee('<script>alert(1)</script>', false);
-});
+    CashBox::factory()->create(['name' => $name]);
+    Livewire::test(CashBoxOperations::class)->assertSee($escaped, false)->assertDontSee($name, false);
+})->with([
+    ['<script>alert(1)</script>', '&lt;script&gt;'],
+    ['Caja" onmouseover="alert(1)', 'Caja&quot; onmouseover=&quot;alert(1)'],
+]);
 
 it('shows the configured main account reference without leaking other component references', function () {
     $box = c2uiBox();

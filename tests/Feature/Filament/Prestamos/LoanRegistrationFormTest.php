@@ -52,7 +52,7 @@ function naturalRegistration($type, int $days = 15)
 it('C214 previews and saves the selected term from visible fields without injecting hidden values', function (int $days, string $due, int $interest, int $total) {
     [$admin,$cashier,$type] = registrationFixture();
     $page = naturalRegistration($type, $days);
-    $page->assertSee('Capital prestado')->assertSee('Interés · '.$days.' días')->assertSee('Total a pagar')->assertSee('Tasa base del objeto')->assertSee('15 %');
+    $page->assertSee('Capital a prestar')->assertSee('Interés · '.$days.' días')->assertSee('Total a pagar')->assertSee('Tasa base del objeto')->assertSee('15 %');
     expect($page->get('data.type_revision'))->toBe(1);
     $page->set('data.delivery_confirmed', true)->call('register')->assertHasNoErrors()->callMountedAction()->assertHasNoErrors();
     $loan = Loan::sole();
@@ -67,6 +67,7 @@ it('C214 recalculates when switching term and object while preview remains read 
     $page = naturalRegistration($type)->assertSee('Bs 215');
     $page->set('data.days', 30)->assertSee('Bs 230');
     $page->set('data.type_id', $phone->id)->assertSee('Bs 240')->assertSee('20 %')->set('data.days', 15)->assertSee('Bs 220');
+    $page->set('data.capital', '250')->assertSee('Bs 25')->assertSee('Bs 275');
     expect(Loan::count())->toBe(0)->and(Borrower::count())->toBe(0)->and(LoanFund::sole()->balance_cents)->toBe(100000);
 });
 it('C214 refuses stale or inactive object selection without creating clients or disbursing capital', function (bool $active) {
@@ -367,9 +368,9 @@ it('C228 generates two signed copies in a single Letter PDF from saved terms', f
     'manual zero' => ['cero', ['schedule_mode' => 'MANUAL', 'due_date' => '2026-10-05', 'interest_mode' => 'MANUAL', 'manual_interest' => '0']],
 ]);
 
-it('C228 retains long object details in two annexes instead of clipping signatures or text', function () {
+it('C228 retains long object details in two annexes instead of clipping signatures or text', function (int $repetitions) {
     [$admin, $cashier, $type] = registrationFixture();
-    $description = 'INICIO-ANEXO '.str_repeat('detalle del objeto ', 90).'FIN-ANEXO';
+    $description = 'INICIO-ANEXO '.str_repeat('detalle del objeto ', $repetitions).'FIN-ANEXO';
     $loan = app(RegisterLoanAction::class)->execute($cashier, [
         'ci' => 'ANEXO-228', 'name' => 'Cliente de prueba anexo', 'type_id' => $type->id, 'type_revision' => 1,
         'description' => $description, 'capital' => '200', 'days' => 15, 'start_date' => '2026-10-01', 'request_key' => (string) Str::uuid(),
@@ -381,7 +382,7 @@ it('C228 retains long object details in two annexes instead of clipping signatur
     $pdf = app(LoanReceiptPdf::class)->render($detail);
     $pdf->output();
     expect($pdf->getDomPDF()->getCanvas()->get_page_count())->toBeGreaterThanOrEqual(3)->and(LoanFund::sole()->balance_cents)->toBe(80000);
-});
+})->with([20, 90]);
 
 it('C229 prints the approved contractual wording and freezes its receipt terms for later reprints', function () {
     [$admin, $cashier, $type] = registrationFixture();
@@ -394,7 +395,7 @@ it('C229 prints the approved contractual wording and freezes its receipt terms f
     $text = preg_replace('/\s+/u', ' ', html_entity_decode(strip_tags($response->getContent()), ENT_QUOTES, 'UTF-8'));
     expect($text)->toContain('Yo, Cliente del contrato, con CI CONTRATO-229, en calidad de prestatario, declaro haber recibido de Cristian Loza Mamani')
         ->toContain('la cantidad de Bs 350,00 en calidad de préstamo')
-        ->toContain('Fecha de pago: 30 de octubre de 2026')->toContain('Bs 402,50')
+        ->toContain('Fecha de pago: 30 de octubre de 2026')->toContain('Bs 403,00')
         ->toContain('tendrá 7 días adicionales para hacerlo y se aplicará una multa de Bs 40,00')
         ->toContain('el objeto en garantía quedará a favor del prestamista como compensación por el préstamo')
         ->toContain('El prestatario declara haber revisado la información del presente recibo y acepta las condiciones')
@@ -523,3 +524,14 @@ it('offers the complete active object catalog beyond fifty choices and selects t
     $page->set('data.type_id', $last->id)->assertSet('data.type_revision', $last->revision);
     expect(Loan::count())->toBe(0);
 });
+
+it('C437 rounds automatic interest upward to whole bolivianos in preview registration and receipt', function (string $capital, int $days, int $interest, int $total) {
+    [$admin, $cashier, $type] = registrationFixture();
+    $page = naturalRegistration($type, $days)->set('data.capital', $capital);
+    $page->assertSee('Bs '.($interest / 100))->assertSee('Bs '.($total / 100));
+    expect(Loan::count())->toBe(0)->and(LoanFund::sole()->balance_cents)->toBe(100000);
+    $page->set('data.delivery_confirmed', true)->call('register')->assertHasNoErrors()->callMountedAction()->assertHasNoErrors();
+    $loan = Loan::sole();
+    expect($loan->original_interest_cents)->toBe($interest)->and($loan->original_total_cents)->toBe($total);
+    $this->get(route('prestamos.comprobante', ['loan' => $loan->id]))->assertOk()->assertSee('Bs '.number_format($interest / 100, 2, ',', '.'))->assertSee('Bs '.number_format($total / 100, 2, ',', '.'));
+})->with([['350', 30, 5300, 40300], ['350', 15, 2700, 37700], ['200', 30, 3000, 23000], ['200.01', 30, 3100, 23101]]);

@@ -6,16 +6,18 @@
     data-depth="{{ $depth }}"
     x-data="{
         open: false,
+        storageKey: '',
         init() {
+            this.storageKey = this.$el.dataset.branchKey;
             this.open = false;
             try {
-                const saved = sessionStorage.getItem(this.$el.dataset.branchKey);
+                const saved = sessionStorage.getItem(this.storageKey);
                 if (saved !== null) this.open = saved === 'open';
             } catch (error) {}
         },
         toggle() {
             this.open = !this.open;
-            try { sessionStorage.setItem(this.$el.dataset.branchKey, this.open ? 'open' : 'closed'); } catch (error) {}
+            try { sessionStorage.setItem(this.storageKey, this.open ? 'open' : 'closed'); } catch (error) {}
         }
     }"
 >

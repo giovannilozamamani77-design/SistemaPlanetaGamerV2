@@ -420,3 +420,10 @@
 .pg-workspace-own .pg-workspace-current-badge { display:inline-flex; align-items:center; justify-self:start; gap:6px; padding:5px 9px; border-radius:999px; background:var(--pg-selected); color:var(--pg-selected-text); font-weight:700; }
 .pg-workspace-current-badge svg { width:15px; height:15px; }
 .pg-workspace-own .pg-workspace-card-shortcut { background:color-mix(in srgb,var(--pg-selected) 18%,var(--pg-surface)); }
+
+
+.pg-cash-card { isolation:isolate; }
+.pg-cash-card-entry { position:static !important; }
+.pg-cash-card-entry:not([disabled]):not([aria-disabled='true'])::after { content:''; position:absolute; inset:0; z-index:1; border-radius:22px; cursor:pointer; }
+.pg-cash-card-entry:focus-visible::after { outline:2px solid var(--pg-gold); outline-offset:3px; }
+.pg-cash-card-footer :is(a, button):not(.pg-cash-card-entry) { position:relative; z-index:2; }

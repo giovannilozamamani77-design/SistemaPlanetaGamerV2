@@ -30,7 +30,7 @@ class LoanReceiptData
             'due_date_literal' => CarbonImmutable::parse($detail['due_date'], 'America/La_Paz')->locale('es')->isoFormat('D [de] MMMM [de] YYYY'),
             'phone_display' => preg_match('/\A[0-9]{8}\z/', $detail['borrower']['phone'] ?? '') ? '+591 '.$detail['borrower']['phone'] : ($detail['borrower']['phone'] ?? ''),
             'receipt_number' => (string) $detail['id'],
-            'receipt_has_annex' => mb_strlen(implode(' ', array_map(fn ($key) => $detail['object'][$key] ?? '', ['description', 'serial', 'condition', 'accessories']))) > 650,
+            'receipt_has_annex' => mb_strlen(implode(' ', array_map(fn ($key) => $detail['object'][$key] ?? '', ['description', 'serial', 'condition', 'accessories']))) > 250,
             'total_literal' => mb_strtoupper(mb_substr($literal, 0, 1)).mb_substr($literal, 1),
             'registration_date_literal' => CarbonImmutable::createFromFormat('d/m/Y H:i', $detail['created_at'], 'America/La_Paz')->locale('es')->isoFormat('D [de] MMMM [de] YYYY'),
         ];

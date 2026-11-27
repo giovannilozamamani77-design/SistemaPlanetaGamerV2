@@ -16,7 +16,9 @@ class LoanCalculator
             throw ValidationException::withMessages(['capital' => 'Capital o tarifa fuera de los límites admitidos.']);
         }
         $denominator = $days <= 15 ? 20000 : 10000;
-        $interest = intdiv($capital * $rate + intdiv($denominator, 2), $denominator);
+        // Round automatic interest upward to the next whole boliviano, using integer arithmetic.
+        $wholeBolivianoDenominator = $denominator * 100;
+        $interest = intdiv($capital * $rate + $wholeBolivianoDenominator - 1, $wholeBolivianoDenominator) * 100;
         if ($capital + $interest > LoanInput::MAX_CENTS) {
             throw ValidationException::withMessages(['capital' => 'El total supera el límite admitido.']);
         }

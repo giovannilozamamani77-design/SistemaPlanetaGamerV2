@@ -71,7 +71,7 @@ class RegisterLoan extends Page
     {
         $status = app(LoanQuery::class)->capitalAvailability(auth()->user(), $this->data['capital'] ?? null);
 
-        return ['availableCapital' => $status['available_cents'], 'capitalStatus' => $status, 'registrationTerms' => app(LoanQuery::class)->preview(auth()->user(), $this->data)];
+        return ['availableCapital' => $status['available_cents'], 'capitalStatus' => $status];
     }
 
     public function form(Schema $schema): Schema
