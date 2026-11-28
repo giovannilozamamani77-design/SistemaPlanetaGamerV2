@@ -13,9 +13,13 @@ use App\Domain\Cajas\Models\CashBox;
 use App\Domain\Cajas\Models\CashBoxCorrection;
 use App\Domain\Cajas\Models\CashBoxOperation;
 use App\Domain\Cajas\Models\CashBoxSession;
+use App\Domain\Cajas\Queries\CashBoxSessionTimingQuery;
 use App\Domain\Cajas\Queries\CashBoxWorkspaceQuery;
 use App\Domain\Cajas\Queries\ReceiptObservationsQuery;
+use App\Domain\ControlHorario\Actions\ReviewTimeIncidentAction;
 use App\Domain\ControlHorario\Models\ScheduledWorkday;
+use App\Domain\ControlHorario\Models\TimeIncident;
+use App\Domain\ControlHorario\Queries\ScheduleConfiguration;
 use App\Domain\Tarjetas\Models\CardStore;
 use App\Domain\Tarjetas\Models\CardStoreSession;
 use App\Filament\Pages\Cajas\CashBoxCatalog;
@@ -24,6 +28,7 @@ use App\Filament\Pages\Tarjetas\QuickCardSale;
 use App\Filament\Resources\Cajas\CashBoxes\Pages\ListCashBoxes;
 use App\Filament\Support\Cajas\CashBoxComponentIcon;
 use App\Livewire\Cajas\CorrectionAlerts;
+use App\Livewire\Cajas\OpeningDelayStatus;
 use App\Models\User;
 use App\Support\Bolivianos;
 use Carbon\CarbonImmutable;
@@ -676,7 +681,7 @@ it('shows recorded workday delay without generating another incident for a secon
             ->and($workspace['session_timing']['reference_is_this_box'])->toBe($session->id === $firstId)
             ->and($workspace['elapsed_label'])->toBe('0 h 20 min')
             ->and($workspace['elapsed_seconds'])->toBe(1200);
-        Livewire::test(CashBoxOperations::class)->assertSee($delay > 0 ? 'Retraso registrado: '.$delay.' min' : 'Sin retraso registrado');
+        Livewire::test(CashBoxOperations::class)->assertSee('Retraso de apertura: '.($delay === 105 ? 135 : 0).'m');
     }
     $this->assertDatabaseCount('time_incidents', 1);
     $this->assertDatabaseCount('attendances', 1);
@@ -804,4 +809,124 @@ it('shows card shortcut only for the owners open card session and permission wit
     $user->givePermissionTo(['panel.acceder', 'cajas.operar']);
     $this->actingAs($user->fresh());
     Livewire::test(CashBoxOperations::class)->assertSuccessful()->assertDontSee('Ir a Tarjetas');
+});
+
+it('C440 shows the current opening delay after an administrative resolution without rewriting its history', function (string $decision) {
+    $this->travelTo(CarbonImmutable::parse('2026-10-15 08:23', 'America/La_Paz'));
+    $user = c2uiUser();
+    $admin = c2uiUser('administrador');
+    $this->actingAs($user);
+    $day = ScheduledWorkday::create([
+        'user_id' => $user->id, 'created_by' => $admin->id, 'work_date' => '2026-10-15', 'period' => 'manana',
+        'starts_at' => CarbonImmutable::parse('2026-10-15 08:00', 'America/La_Paz')->utc(),
+        'ends_at' => CarbonImmutable::parse('2026-10-15 14:00', 'America/La_Paz')->utc(),
+    ]);
+    $access = app(StartCashBoxAccessAction::class)->execute($user, c2uiBox(), '1234', (string) Str::uuid());
+    $session = app(OpenCashBoxAction::class)->execute($user, $access->id, ['balances' => ['efectivo' => '2000', 'bcp' => '15000', 'yape' => '3000'], 'request_key' => (string) Str::uuid()]);
+    $before = $session->getRawOriginal();
+    $query = app(CashBoxSessionTimingQuery::class);
+    expect($query->forSession($session)['effective_delay_minutes'])->toBe(8);
+    $indicator = Livewire::test(OpeningDelayStatus::class, ['accessId' => $access->id])->assertSee('Retraso de apertura: 16m')->assertDontSee('×2')->assertDontSee('Tiempo real');
+    $incident = TimeIncident::where('source_key', 'opening:'.$day->id)->firstOrFail();
+    $incident->update(['reason_code' => 'sistema']);
+    app(ReviewTimeIncidentAction::class)->execute($admin, $incident, $decision, 'Error de administración comprobado');
+    $indicator->call('refreshStatus')->assertSee('Retraso de apertura: 0m')->assertSee('Resuelto por Administración')->assertDontSee('Tiempo real');
+    $timing = $query->forSession($session);
+    expect($timing['delay_minutes'])->toBe(8)->and($timing['effective_delay_minutes'])->toBe(0)
+        ->and($timing['administratively_resolved'])->toBeTrue()->and($timing['work_date'])->toBe('15/10/2026');
+    expect($incident->fresh()->real_minutes)->toBe(8)->and($incident->fresh()->pending_minutes)->toBe(0)
+        ->and($session->fresh()->getRawOriginal())->toBe($before);
+    $this->assertDatabaseCount('time_incidents', 1);
+})->with(['INVALIDAR', 'JUSTIFICAR', 'PERDONAR']);
+
+it('C440 refreshes only schedule state and labels older workdays without claiming they are today', function () {
+    $user = c2uiUser();
+    $admin = c2uiUser('administrador');
+    $this->actingAs($user);
+    ScheduledWorkday::create([
+        'user_id' => $user->id, 'created_by' => $admin->id, 'work_date' => '2026-10-15', 'period' => 'manana',
+        'starts_at' => CarbonImmutable::parse('2026-10-15 08:00', 'America/La_Paz')->utc(),
+        'ends_at' => CarbonImmutable::parse('2026-10-15 14:00', 'America/La_Paz')->utc(),
+    ]);
+    $access = app(StartCashBoxAccessAction::class)->execute($user, c2uiBox(), '1234', (string) Str::uuid());
+    app(OpenCashBoxAction::class)->execute($user, $access->id, ['balances' => ['efectivo' => '2000', 'bcp' => '15000', 'yape' => '3000'], 'request_key' => (string) Str::uuid()]);
+    $page = Livewire::test(OpeningDelayStatus::class, ['accessId' => $access->id]);
+    $queries = [];
+    $capture = true;
+    DB::listen(function ($query) use (&$queries, &$capture): void {
+        if ($capture) {
+            $queries[] = strtolower($query->sql);
+        }
+    });
+    $page->call('refreshStatus');
+    $capture = false;
+    expect($page->effects)->not->toHaveKey('html');
+    expect(implode(' ', $queries))->not->toContain('cash_box_operations', 'cash_box_configurations', 'cash_box_closes', 'commission_entries');
+    $this->travel(1)->days();
+    $page->call('refreshStatus')->assertSee('Apertura: 15/10/2026 10:00')->assertDontSee('Retraso de hoy');
+});
+
+it('C440 never exposes a different cashiers delay and stops refreshing after closure or revoked access', function (string $case) {
+    $user = c2uiUser();
+    $this->actingAs($user);
+    $access = app(StartCashBoxAccessAction::class)->execute($user, c2uiBox(), '1234', (string) Str::uuid());
+    $session = app(OpenCashBoxAction::class)->execute($user, $access->id, ['balances' => ['efectivo' => '2000', 'bcp' => '15000', 'yape' => '3000'], 'request_key' => (string) Str::uuid()]);
+    $this->actingAs(c2uiUser());
+    Livewire::test(OpeningDelayStatus::class, ['accessId' => $access->id])->assertSet('active', false)->assertSet('timing', null);
+    $this->actingAs($user);
+    $page = Livewire::test(OpeningDelayStatus::class, ['accessId' => $access->id]);
+    if ($case === 'closed') {
+        $session->update(['status' => 'CERRADA', 'active_slot' => null]);
+    }
+    if ($case === 'inactive') {
+        $user->forceFill(['is_active' => false])->save();
+    }
+    if ($case === 'restricted') {
+        $user->restrictedPermissions()->attach(Permission::findByName('cajas.operar', 'web')->id);
+    }
+    $page->call('refreshStatus')->assertSet('active', false)->assertSet('timing', null)->assertDontSeeHtml('wire:poll');
+})->with(['closed', 'inactive', 'restricted']);
+
+it('C440 shows pending evaluation rather than zero minutes when schedule evaluation fails', function () {
+    $user = c2uiUser();
+    $this->actingAs($user);
+    $access = app(StartCashBoxAccessAction::class)->execute($user, c2uiBox(), '1234', (string) Str::uuid());
+    $session = app(OpenCashBoxAction::class)->execute($user, $access->id, ['balances' => ['efectivo' => '2000', 'bcp' => '15000', 'yape' => '3000'], 'request_key' => (string) Str::uuid()]);
+    $before = $session->getRawOriginal();
+    $page = Livewire::test(OpeningDelayStatus::class, ['accessId' => $access->id]);
+    $page->assertSee('revisión pendiente')->assertDontSee('0 minutos');
+    $this->mock(ScheduleConfiguration::class, function ($mock) {
+        $mock->shouldReceive('exempts')->andReturn(false);
+        $mock->shouldReceive('enabled')->andThrow(new RuntimeException('Schedule temporarily unavailable'));
+    });
+    $page->call('refreshStatus')->assertSet('timing.status', 'PENDING')->assertSee('revisión pendiente')->assertDontSee('0 minutos');
+    expect($session->fresh()->getRawOriginal())->toBe($before);
+});
+
+it('C442 allows the ten minute visual sample only for a local administrator without changing the open session', function (string $environment, string $role, bool $sample) {
+    $user = c2uiUser($role);
+    $this->actingAs($user);
+    $access = app(StartCashBoxAccessAction::class)->execute($user, c2uiBox(), '1234', (string) Str::uuid());
+    $session = app(OpenCashBoxAction::class)->execute($user, $access->id, ['balances' => ['efectivo' => '2000', 'bcp' => '15000', 'yape' => '3000'], 'request_key' => (string) Str::uuid()]);
+    $before = $session->getRawOriginal();
+    $incidents = TimeIncident::count();
+    $this->app->instance('env', $environment);
+    $page = Livewire::withQueryParams(['previewDelay' => 10])->test(OpeningDelayStatus::class, ['accessId' => $access->id])->assertSet('preview', $sample);
+    if ($sample) {
+        $page->assertSee('Retraso de apertura: 20m')->assertDontSee('×2')->assertSee('Ejemplo local')->assertDontSee('Tiempo real');
+        $page->call('refreshStatus')->assertSet('timing.registered_delay_minutes', 20);
+    } else {
+        $page->assertDontSee('Ejemplo local')->assertDontSee('Retraso de apertura: 20m');
+    }
+    expect($session->fresh()->getRawOriginal())->toBe($before)->and(TimeIncident::count())->toBe($incidents);
+})->with([['local', 'administrador', true], ['production', 'administrador', false], ['local', 'cajera', false]]);
+
+it('C443 keeps a visible zero delay for an exempt administrator in the open time card', function () {
+    $user = c2uiUser('administrador');
+    $this->actingAs($user);
+    $access = app(StartCashBoxAccessAction::class)->execute($user, c2uiBox(), '1234', (string) Str::uuid());
+    $session = app(OpenCashBoxAction::class)->execute($user, $access->id, ['balances' => ['efectivo' => '2000', 'bcp' => '15000', 'yape' => '3000'], 'request_key' => (string) Str::uuid()]);
+    $before = $session->getRawOriginal();
+    Livewire::test(OpeningDelayStatus::class, ['accessId' => $access->id])->assertSee('Retraso de apertura: 0m')->assertSee('Apertura: 15/10/2026 10:00');
+    expect($session->fresh()->getRawOriginal())->toBe($before)->and(TimeIncident::count())->toBe(0);
 });

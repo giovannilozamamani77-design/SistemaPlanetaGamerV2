@@ -5,6 +5,7 @@ namespace App\Domain\ControlHorario\Actions;
 use App\Domain\ControlHorario\Models\ScheduledWorkday;
 use App\Domain\ControlHorario\Models\ShiftCoverage;
 use App\Domain\ControlHorario\Models\TimeMovement;
+use App\Domain\ControlHorario\Queries\ScheduleConfiguration;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Date;
@@ -22,7 +23,10 @@ class ApplyTimeCreditAction
             throw ValidationException::withMessages(['interval' => 'El intervalo debe estar realmente cumplido y tener referencia única.']);
         }
         DB::transaction(function () use ($day, $from, $to, $reference, $coverage): void {
-            User::whereKey($day->user_id)->lockForUpdate()->firstOrFail();
+            $user = User::whereKey($day->user_id)->lockForUpdate()->firstOrFail();
+            if (app(ScheduleConfiguration::class)->exempts($user)) {
+                return;
+            }
             $key = 'credit:'.$reference;
             if ($existing = DB::table('time_history_events')->where('event_key', $key)->first()) {
                 if ($existing->user_id !== $day->user_id) {

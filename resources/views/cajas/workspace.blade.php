@@ -36,17 +36,20 @@
 
     </header>
 
-    <div class="pg-workspace-metrics pg-workspace-metrics-with-funds">
+    <section class="pg-workspace-summary" aria-label="Resumen y acciones de la caja">
+    <div class="pg-workspace-metrics">
 
-        @foreach (['opening_total' => ['Saldo inicial', 'Registrado al abrir', 'heroicon-o-banknotes'], 'expected_total' => ['Saldo esperado', 'Tras los movimientos registrados', 'heroicon-o-arrow-path'], 'commission_and_surplus_total' => ['Comisiones y sobrantes', 'Comisiones de servicio y sobrante de apertura', 'heroicon-o-calculator'], 'elapsed_label' => ['Tiempo abierta', $workspace['opened_at'], 'heroicon-o-clock']] as $key => [$label, $hint, $icon])
+        @foreach (['expected_total' => ['Saldos de caja', 'Tras los movimientos registrados', 'heroicon-o-arrow-path'], 'commission_and_surplus_total' => ['Comisiones y sobrantes', 'Comisiones de servicio y sobrante de apertura', 'heroicon-o-calculator'], 'elapsed_label' => ['Tiempo abierta', $workspace['opened_at'], 'heroicon-o-clock']] as $key => [$label, $hint, $icon])
 
-            <article class="pg-workspace-metric pg-workspace-metric-{{ $key }}"><span class="pg-workspace-icon">@svg($icon)</span><div><p>{{ $label }}</p><strong @if ($key === 'elapsed_label') x-text="elapsed" @endif>{{ $key === 'elapsed_label' ? $workspace[$key] : 'Bs '.\App\Support\Bolivianos::format($workspace[$key]) }}</strong><small>{{ $hint }}</small></div></article>
+            <article class="pg-workspace-metric pg-workspace-metric-{{ $key }}"><span class="pg-workspace-icon">@svg($icon)</span><div><p>{{ $label }}</p><strong @if ($key === 'elapsed_label') x-text="elapsed" @endif>{{ $key === 'elapsed_label' ? $workspace[$key] : 'Bs '.\App\Support\Bolivianos::format($workspace[$key]) }}</strong>@if ($key === 'expected_total')<small>Esperado · Inicial: Bs {{ \App\Support\Bolivianos::format($workspace['opening_total']) }}</small>@else<small>{{ $hint }}</small>@endif</div></article>
 
         @endforeach
 
-        <article class="pg-workspace-funds-card"><h3>Fondos temporales</h3><p>Dinero de Administración para operar.</p><div>{{ $this->depositoTemporalAction }} {{ $this->retiroTemporalAction }}</div></article>
+        <livewire:cajas.opening-delay-status :access-id="$this->accessId" :key="'opening-delay-'.$workspace['session_id']" />
 
+        <article class="pg-workspace-funds-card"><h3>Fondos temporales</h3><p>Dinero de Administración para operar.</p><div>{{ $this->depositoTemporalAction }} {{ $this->retiroTemporalAction }}</div></article>
     </div>
+    </section>
 
     @if (array_sum($workspace['reserved_funds']) > 0)<p class="pg-workspace-custody">Fondos separados: <strong>Bs {{ \App\Support\Bolivianos::format(array_sum($workspace['reserved_funds'])) }}</strong>. Se conservan fuera del capital operativo y la liquidación.</p>@endif
 
@@ -175,7 +178,6 @@
                     @if ($workspace['session_timing']['status'] === 'NOT_EVALUATED')
                         <p>Retraso aún no evaluado por Control de horario.</p>
                     @else
-                        <p role="status"><strong>{{ $workspace['session_timing']['delay_minutes'] > 0 ? 'Retraso registrado: '.$workspace['session_timing']['delay_minutes'].' min' : 'Sin retraso registrado' }}</strong></p>
                         <p>Referencia de jornada: {{ $workspace['session_timing']['reference_opened_at'] }}.
                             @if ($workspace['session_timing']['continuity'] ?? false)
                                 Continuidad compartida de la jornada; no se ha abierto otra sesión.

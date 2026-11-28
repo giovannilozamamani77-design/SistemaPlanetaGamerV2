@@ -1,5 +1,6 @@
 <?php
 
+use App\Domain\ControlHorario\Actions\ApplyTimeCreditAction;
 use App\Domain\ControlHorario\Actions\EnsureRecurringWorkdaysAction;
 use App\Domain\ControlHorario\Actions\RegisterAttendanceAction;
 use App\Domain\ControlHorario\Actions\SaveRecurringWorkShiftAction;
@@ -7,6 +8,7 @@ use App\Domain\ControlHorario\Actions\SaveScheduledWorkdayAction;
 use App\Domain\ControlHorario\Models\Attendance;
 use App\Domain\ControlHorario\Models\RecurringWorkShift;
 use App\Domain\ControlHorario\Models\ScheduledWorkday;
+use App\Domain\ControlHorario\Models\TimeMovement;
 use App\Domain\Usuarios\Actions\SetUserPinAction;
 use App\Domain\Usuarios\Actions\VerifyPersonalPinAction;
 use App\Filament\Pages\ControlHorario\AssignedShifts;
@@ -208,11 +210,11 @@ it('rejects inactive staff and unsupported workday roles', function (string $kin
         $cashier->is_active = false;
         $cashier->save();
     } else {
-        $cashier->syncRoles(['administrador']);
+        $cashier->syncRoles($kind === 'mixed' ? ['administrador', 'cajera'] : ['administrador']);
     }
     expect(fn () => attendanceSchedule($admin, $cashier))->toThrow(ValidationException::class);
     expect(ScheduledWorkday::count())->toBe(0);
-})->with(['inactive', 'administrador']);
+})->with(['inactive', 'administrador', 'mixed']);
 it('does not carry a PIN registration into a future day or finished workday', function () {
     [$admin,$cashier] = attendancePeople();
     attendanceSchedule($admin, $cashier);
@@ -349,4 +351,26 @@ it('C133 uses a newly configured future one minute shift on the same day', funct
     $day = ScheduledWorkday::sole();
     expect($day->starts_at->setTimezone('America/La_Paz')->format('H:i'))->toBe('10:00')
         ->and($day->ends_at->setTimezone('America/La_Paz')->format('H:i'))->toBe('10:01');
+});
+
+it('C446 ignores inherited administrator workdays for attendance and time credit', function (bool $mixed) {
+    [$admin, $cashier] = attendancePeople();
+    $day = attendanceSchedule($admin, $cashier);
+    $cashier->syncRoles($mixed ? ['administrador', 'cajera'] : ['administrador']);
+    $this->travelTo(CarbonImmutable::parse('2026-10-14 11:30:00', 'UTC'));
+    expect(app(RegisterAttendanceAction::class)->execute($cashier->fresh(), '1234'))->toBeNull();
+    app(ApplyTimeCreditAction::class)->execute($day,
+        CarbonImmutable::parse('2026-10-14 11:00:00', 'UTC'),
+        CarbonImmutable::parse('2026-10-14 11:30:00', 'UTC'), 'admin-exempt-credit');
+    expect(Attendance::count())->toBe(0)->and(TimeMovement::count())->toBe(0)
+        ->and(DB::table('time_history_events')->where('action', 'CREDITO_TRABAJO')->count())->toBe(0);
+})->with([false, true]);
+
+it('C446 refuses recurring shift assignment for a mixed role administrator', function () {
+    [$admin, $cashier] = attendancePeople();
+    $cashier->assignRole('administrador');
+    expect(fn () => app(SaveRecurringWorkShiftAction::class)->execute($admin, [
+        'user_id' => $cashier->id, 'period' => 'manana', 'enabled' => true, 'expected_version_id' => 0, 'request_key' => (string) Str::uuid(),
+    ]))->toThrow(ValidationException::class);
+    expect(RecurringWorkShift::count())->toBe(0);
 });

@@ -4,6 +4,7 @@ namespace App\Domain\ControlHorario\Actions;
 
 use App\Domain\ControlHorario\Models\Attendance;
 use App\Domain\ControlHorario\Models\ScheduledWorkday;
+use App\Domain\ControlHorario\Queries\ScheduleConfiguration;
 use App\Domain\Usuarios\Actions\VerifyPersonalPinAction;
 use App\Models\User;
 use Illuminate\Support\Facades\Date;
@@ -18,6 +19,9 @@ class RegisterAttendanceAction
     public function execute(User $actor, #[SensitiveParameter] string $pin): ?Attendance
     {
         $user = User::findOrFail($actor->id);
+        if (app(ScheduleConfiguration::class)->exempts($user)) {
+            return null;
+        }
         Gate::forUser($user)->authorize('controlhorario.asistencia.registrar');
         $this->verifyPin->execute($user, $pin);
         $instant = Date::now('UTC')->toImmutable();
@@ -25,6 +29,9 @@ class RegisterAttendanceAction
 
         return DB::transaction(function () use ($user, $instant, $date): ?Attendance {
             $currentUser = User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            if (app(ScheduleConfiguration::class)->exempts($currentUser)) {
+                return null;
+            }
             Gate::forUser($currentUser)->authorize('controlhorario.asistencia.registrar');
             app(EnsureRecurringWorkdaysAction::class)->execute($currentUser, $instant);
             $workday = ScheduledWorkday::where('user_id', $user->id)->where('work_date', $date)

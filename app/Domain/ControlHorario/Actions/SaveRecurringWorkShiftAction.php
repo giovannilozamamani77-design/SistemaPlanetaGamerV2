@@ -4,6 +4,7 @@ namespace App\Domain\ControlHorario\Actions;
 
 use App\Domain\ControlHorario\Models\RecurringWorkShift;
 use App\Domain\ControlHorario\Models\ScheduledWorkday;
+use App\Domain\ControlHorario\Queries\ScheduleConfiguration;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -24,7 +25,7 @@ class SaveRecurringWorkShiftAction
 
         return DB::transaction(function () use ($admin, $v): RecurringWorkShift {
             $user = User::whereKey($v['user_id'])->lockForUpdate()->firstOrFail();
-            if (! $user->is_active || ! $user->hasAnyRole(['cajera', 'encargado'])) {
+            if (! $user->is_active || app(ScheduleConfiguration::class)->exempts($user) || ! $user->hasAnyRole(['cajera', 'encargado'])) {
                 throw ValidationException::withMessages(['user_id' => 'Selecciona una cajera o encargada activa.']);
             }
             if ($existing = RecurringWorkShift::where('request_key', $v['request_key'])->first()) {
