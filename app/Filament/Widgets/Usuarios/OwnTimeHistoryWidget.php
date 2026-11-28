@@ -30,7 +30,7 @@ class OwnTimeHistoryWidget extends TableWidget
             TextColumn::make('scheduledWorkday.work_date')->label('Fecha')->date('d/m/Y'),
             TextColumn::make('period_start')->label('Periodo desde')->date('d/m/Y'),
             TextColumn::make('kind')->label('Tipo')->formatStateUsing(fn (string $state): string => $state === 'RETRASO' ? 'Tardanza de apertura' : PersonnelLabels::text($state))->badge(),
-            TextColumn::make('status')->label('Estado')->formatStateUsing(PersonnelLabels::text(...))->badge()->color(PersonnelLabels::color(...)),
+            TextColumn::make('status')->label('Estado')->formatStateUsing(fn (string $state, TimeIncident $record): string => PersonnelLabels::resolutionState($record))->badge()->color(fn (string $state, $record): string => PersonnelLabels::resolutionColor($record)),
             TextColumn::make('real_minutes')->label('Minutos reales'),
             TextColumn::make('nominal_minutes')->label('Minutos registrados'),
             TextColumn::make('pending_minutes')->label('Pendientes'),

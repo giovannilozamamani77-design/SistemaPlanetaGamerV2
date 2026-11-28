@@ -12,6 +12,8 @@ use App\Domain\Comisiones\Models\CommissionEntry;
 use App\Domain\Comisiones\Queries\AdminCommissionsQuery;
 use App\Domain\Comisiones\Queries\CommissionPaymentQuery;
 use App\Domain\Comisiones\Queries\OwnCommissionsQuery;
+use App\Domain\ControlHorario\Actions\ResolvePersonnelTimeAction;
+use App\Domain\ControlHorario\Actions\ReviewTimeIncidentAction;
 use App\Domain\ControlHorario\Actions\SaveScheduledWorkdayAction;
 use App\Domain\ControlHorario\Models\TimeIncident;
 use App\Filament\Pages\ControlHorario\PersonnelRecord;
@@ -29,6 +31,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
 
 uses(RefreshDatabase::class);
 
@@ -257,4 +260,62 @@ it('keeps the reversal form after interruption and safely retries without anothe
     $screen->callMountedAction()->assertHasNoErrors();
     expect(CommissionDeductionReversal::count())->toBe(1);
     expect(app(CommissionPaymentQuery::class)->balance($this->admin, $this->cashier->id)['pending_cents'])->toBe(5000);
+});
+
+it('C448 resolves an erroneous delay and optionally returns its commission deduction exactly once', function (bool $return) {
+    deductionEarned($this->cashier);
+    $case = deductionIncident($this->admin, $this->cashier);
+    app(RegisterCommissionDeductionAction::class)->execute($this->admin, deductionData($this->cashier, $case));
+    $data = ['decision' => 'INVALIDAR', 'reason' => 'Error de sistema comprobado por Administración', 'confirmed' => true, 'return_deduction' => $return, 'expected_pending' => 10, 'expected_status' => 'CONFIRMADA', 'expected_deduction' => 1250, 'request_key' => (string) Str::uuid()];
+    $action = app(ResolvePersonnelTimeAction::class);
+    $action->execute($this->admin, $case, $data);
+    $action->execute($this->admin, $case, $data);
+    expect($case->fresh()->pending_minutes)->toBe(0)->and($case->fresh()->real_minutes)->toBe(5)
+        ->and(CommissionDeductionReversal::count())->toBe($return ? 1 : 0)
+        ->and(app(CommissionPaymentQuery::class)->balance($this->admin, $this->cashier->id)['pending_cents'])->toBe($return ? 5000 : 3750);
+})->with([false, true]);
+
+it('C448 rolls back both the delay resolution and refund if the refund is interrupted', function () {
+    deductionEarned($this->cashier);
+    $case = deductionIncident($this->admin, $this->cashier);
+    app(RegisterCommissionDeductionAction::class)->execute($this->admin, deductionData($this->cashier, $case));
+    $data = ['decision' => 'INVALIDAR', 'reason' => 'Error administrativo verificado', 'confirmed' => true, 'return_deduction' => true, 'expected_pending' => 10, 'expected_status' => 'CONFIRMADA', 'expected_deduction' => 1250, 'request_key' => (string) Str::uuid()];
+    DB::unprepared("CREATE TRIGGER interrupt_profile_refund BEFORE INSERT ON commission_deduction_reversals BEGIN SELECT RAISE(ABORT, 'test interruption'); END");
+    $action = app(ResolvePersonnelTimeAction::class);
+    expect(fn () => $action->execute($this->admin, $case, $data))->toThrow(QueryException::class);
+    expect($case->fresh()->status)->toBe('CONFIRMADA')->and($case->fresh()->pending_minutes)->toBe(10)->and(CommissionDeductionReversal::count())->toBe(0);
+    DB::unprepared('DROP TRIGGER interrupt_profile_refund');
+    $action->execute($this->admin, $case, $data);
+    expect($case->fresh()->pending_minutes)->toBe(0)->and(CommissionDeductionReversal::count())->toBe(1);
+});
+
+it('C448 resolves the delay and its refund from the visible profile shortcut', function () {
+    deductionEarned($this->cashier);
+    $case = deductionIncident($this->admin, $this->cashier);
+    app(RegisterCommissionDeductionAction::class)->execute($this->admin, deductionData($this->cashier, $case));
+    Livewire::withQueryParams(['employee' => $this->cashier->id])->test(PersonnelRecord::class)
+        ->callTableAction('resolverCaso', $case, data: ['decision' => 'INVALIDAR', 'return_deduction' => true, 'confirmed' => true, 'reason' => 'Error confirmado por el administrador'])
+        ->assertHasNoTableActionErrors();
+    expect($case->fresh()->pending_minutes)->toBe(0)->and(CommissionDeductionReversal::count())->toBe(1);
+});
+
+it('C448 returns the deduction of an already resolved delay without reopening or rewriting it', function () {
+    deductionEarned($this->cashier);
+    $case = deductionIncident($this->admin, $this->cashier);
+    app(RegisterCommissionDeductionAction::class)->execute($this->admin, deductionData($this->cashier, $case));
+    app(ReviewTimeIncidentAction::class)->execute($this->admin, $case, 'INVALIDAR', 'Error previo confirmado');
+    Livewire::withQueryParams(['employee' => $this->cashier->id])->test(PersonnelRecord::class)
+        ->callTableAction('resolverCaso', $case, data: ['decision' => 'DEVOLVER_DESCUENTO', 'confirmed' => true, 'reason' => 'Devolución del descuento relacionado'])
+        ->assertHasNoTableActionErrors();
+    expect($case->fresh()->status)->toBe('INVALIDADA')->and($case->fresh()->pending_minutes)->toBe(0)->and(CommissionDeductionReversal::count())->toBe(1);
+});
+
+it('C448 respects restricted commission visibility while allowing authorized time resolution', function () {
+    deductionEarned($this->cashier);
+    $case = deductionIncident($this->admin, $this->cashier);
+    app(RegisterCommissionDeductionAction::class)->execute($this->admin, deductionData($this->cashier, $case));
+    $this->admin->restrictedPermissions()->attach(Permission::findByName('usuarios.ver')->id);
+    $screen = Livewire::withQueryParams(['employee' => $this->cashier->id])->test(PersonnelRecord::class);
+    $screen->callTableAction('resolverCaso', $case, data: ['decision' => 'PERDONAR', 'confirmed' => true, 'reason' => 'Tiempo perdonado sin acceso a comisiones'])->assertHasNoTableActionErrors();
+    expect($case->fresh()->pending_minutes)->toBe(0)->and(CommissionDeductionReversal::count())->toBe(0);
 });

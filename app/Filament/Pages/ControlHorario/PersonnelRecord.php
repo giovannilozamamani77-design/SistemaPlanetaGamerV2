@@ -2,6 +2,7 @@
 
 namespace App\Filament\Pages\ControlHorario;
 
+use App\Domain\Comisiones\Models\CommissionDeduction;
 use App\Domain\Comisiones\Queries\AdminCommissionsQuery;
 use App\Domain\ControlHorario\Models\CashBoxScheduleEvent;
 use App\Domain\ControlHorario\Models\LeaveRequest;
@@ -17,11 +18,14 @@ use App\Filament\Resources\Usuarios\Users\UserResource;
 use App\Filament\Support\Comisiones\CommissionDeductionActions;
 use App\Filament\Support\Comisiones\CommissionPaymentActions;
 use App\Filament\Support\Personal\HandlesPersonnelActionErrors;
+use App\Filament\Support\Personal\PersonnelLabels;
+use App\Filament\Support\Personal\PersonnelResolutionActions;
 use App\Filament\Widgets\Comisiones\AdminCommissionHistoryWidget;
 use App\Filament\Widgets\Comisiones\CommissionDeductionsWidget;
 use App\Filament\Widgets\Comisiones\CommissionPaymentsWidget;
 use App\Support\Bolivianos;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Pages\Page;
 use Filament\Schemas\Components\Livewire;
 use Filament\Support\Enums\Width;
@@ -29,6 +33,7 @@ use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Concerns\InteractsWithTable;
 use Filament\Tables\Contracts\HasTable;
 use Filament\Tables\Table;
+use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\On;
 
@@ -125,6 +130,22 @@ class PersonnelRecord extends Page implements HasTable
             'openings' => $this->openings($table),
             default => abort(404),
         };
+
+        if (in_array($this->section, ['time', 'money'], true)) {
+            if ($this->section === 'time') {
+                $configured->modifyQueryUsing(fn ($query) => $query->addSelect(['active_deduction_cents' => app(AdminCommissionsQuery::class)->canView(auth()->user()) ? CommissionDeduction::selectRaw('COALESCE(SUM(amount_cents),0)')->whereColumn('time_incident_id', 'time_incidents.id')->doesntHave('reversal') : DB::raw('0')]));
+            }
+            $actions = $configured->getRecordActions();
+            foreach ($actions as $action) {
+                if ($action instanceof ActionGroup) {
+                    $action->label('Otras opciones')->color('gray')->icon('heroicon-o-ellipsis-horizontal');
+                }
+            }
+            $configured->recordActions([$this->section === 'time' ? PersonnelResolutionActions::time() : PersonnelResolutionActions::money(), ...$actions]);
+            $configured->getColumn('status')->formatStateUsing(fn (string $state, $record): string => PersonnelLabels::resolutionState($record));
+            $configured->getColumn('status')->color(fn (string $state, $record): string => PersonnelLabels::resolutionColor($record));
+            $configured->defaultSort($this->section === 'time' ? 'pending_minutes' : 'pending_cents', 'desc');
+        }
 
         return $configured;
     }

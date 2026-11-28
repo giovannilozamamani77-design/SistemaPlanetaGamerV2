@@ -1,10 +1,11 @@
 <x-filament-panels::page>
+    <p class="text-sm text-gray-500">Resuelve sus atrasos y faltantes desde este perfil. Usa «Resolver caso»; los pagos y las decisiones quedan en el historial. «Otras opciones» conserva las operaciones especiales.</p>
     <section class="pg-admin-profile-header" aria-label="Perfil de {{ $employee->name }}">
         <div class="pg-profile-cover"><span>PLANETA GAMER</span></div>
         <div class="pg-profile-identity">
             <div class="pg-profile-avatar"><span>{{ \Illuminate\Support\Str::of($employee->name)->trim()->substr(0, 2)->upper() }}</span></div>
             <div class="pg-profile-name">
-                <span class="pg-profile-eyebrow">EXPEDIENTE DEL PERSONAL</span>
+                <span class="pg-profile-eyebrow">ESTADO DE CAJERA · RESOLVER CASOS</span>
                 <h2>{{ $employee->name }}</h2>
                 <p>{{ $employee->username ? '@'.$employee->username.' · ' : '' }}{{ $employee->getRoleNames()->join(' · ') }}</p>
             </div>

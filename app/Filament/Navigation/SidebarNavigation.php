@@ -85,20 +85,20 @@ final class SidebarNavigation
         ];
         $administration = [
             $this->branch('personnel', 'Personal', 'heroicon-o-users', [
-                $this->destination(ControlHorario\CashierStatus::class, 'Estado de cajeras / Expedientes'),
+                $this->destination(ControlHorario\CashierStatus::class, 'Estado de cajeras / Resolver casos'),
                 $this->branch('personnel-shifts', 'Organización de turnos', 'heroicon-o-calendar-days', [
                     $this->destination(ControlHorario\AssignedShifts::class, 'Turnos asignados'),
                     $this->destination(ControlHorario\ShiftCoverages::class, 'Coberturas por día'),
                 ]),
                 $this->branch('personnel-attendance', 'Asistencia y permisos', 'heroicon-o-clock', [
-                    $this->destination(Resources\ControlHorario\TimeIncidents\TimeIncidentResource::class, 'Retrasos y faltas'),
+                    $this->destination(Resources\ControlHorario\TimeIncidents\TimeIncidentResource::class, 'Historial avanzado de atrasos'),
                     $this->destination(Resources\ControlHorario\LeaveRequests\LeaveRequestResource::class, 'Permisos laborales'),
                 ]),
             ]),
             $this->branch('finances', 'Finanzas y comisiones', 'heroicon-o-banknotes', [
                 $this->destination(Comisiones\CommissionDashboard::class, 'Comisiones por cajera'),
                 $this->branch('finances-shortages', 'Faltantes y reposiciones', 'heroicon-o-arrow-path', [
-                    $this->destination(Resources\Incidencias\EconomicIncidents\EconomicIncidentResource::class, 'Faltantes'),
+                    $this->destination(Resources\Incidencias\EconomicIncidents\EconomicIncidentResource::class, 'Historial avanzado de faltantes'),
                     $this->destination(Resources\Incidencias\GlobalRecoveries\GlobalRecoveryResource::class, 'Reposiciones'),
                 ]),
             ]),

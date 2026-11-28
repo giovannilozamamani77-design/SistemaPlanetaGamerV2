@@ -8,15 +8,21 @@ use App\Domain\ControlHorario\Actions\SaveScheduledWorkdayAction;
 use App\Domain\ControlHorario\Models\CashBoxScheduleEvent;
 use App\Domain\ControlHorario\Models\TimeIncident;
 use App\Domain\ControlHorario\Queries\PersonnelRecordQuery;
+use App\Domain\Incidencias\Actions\DeclareRecoveryAction;
+use App\Domain\Incidencias\Actions\ResolvePersonnelMoneyAction;
+use App\Domain\Incidencias\Models\EconomicIncident;
 use App\Filament\Pages\ControlHorario\PersonnelRecord;
 use App\Models\User;
 use Database\Seeders\ControlHorario\ControlHorarioPermissionsSeeder;
 use Database\Seeders\Incidencias\IncidenciasPermissionsSeeder;
 use Database\Seeders\Usuarios\UsuariosPermissionsSeeder;
 use Filament\Facades\Filament;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
@@ -124,3 +130,77 @@ it('rechecks administrator authorization on live activity queries', function () 
     $this->admin->forceFill(['is_active' => false])->save();
     expect(fn () => $query->activeSessions($this->admin, $this->cashier->id))->toThrow(HttpException::class);
 });
+
+function profileMoneyCase(User $user, string $module = 'cajas', string $label = 'BCP'): EconomicIncident
+{
+    return EconomicIncident::create(['user_id' => $user->id, 'reported_by' => $user->id, 'source_module' => $module, 'source_reference' => (string) Str::uuid(), 'component' => 'efectivo', 'status' => 'CONFIRMADA', 'amount_cents' => 1000, 'pending_cents' => 1000, 'policy_snapshot' => [], 'reason' => 'Faltante verificado', 'box_label' => $label, 'occurred_at' => now()]);
+}
+
+it('C448 resolves a verified payment directly from the personnel profile for every box family', function (string $module, string $label) {
+    $case = profileMoneyCase($this->cashier, $module, $label);
+    Livewire::withQueryParams(['employee' => $this->cashier->id])->test(PersonnelRecord::class)->call('selectSection', 'money')
+        ->callTableAction('resolverCaso', $case, data: ['decision' => 'PAGADO', 'amount' => '10', 'method' => 'EFECTIVO', 'received' => true, 'confirmed' => true, 'reason' => 'Dinero recibido y contado por Administración'])
+        ->assertHasNoTableActionErrors()->assertSee('Pagado');
+    expect($case->fresh()->pending_cents)->toBe(0)->and($case->fresh()->status)->toBe('REPUESTA');
+    $this->assertDatabaseCount('recovery_payments', 1);
+    $this->assertDatabaseCount('cash_box_operations', 0);
+})->with([['cajas', 'Tablet Blanca BCP'], ['cajas', 'Tigo Money'], ['tarjetas', 'Tienda de Tarjetas']]);
+
+it('C448 keeps partial payments and refuses an unverified paid flag without creating any payment', function () {
+    $case = profileMoneyCase($this->cashier);
+    $action = app(ResolvePersonnelMoneyAction::class);
+    $data = ['decision' => 'PAGADO', 'amount' => '4', 'method' => 'EFECTIVO', 'received' => false, 'confirmed' => true, 'reason' => 'Pago parcial verificado', 'request_key' => (string) Str::uuid(), 'expected_pending' => 1000, 'expected_status' => 'CONFIRMADA'];
+    expect(fn () => $action->execute($this->admin, $case, $data))->toThrow(ValidationException::class);
+    expect($case->fresh()->pending_cents)->toBe(1000);
+    $this->assertDatabaseCount('recovery_payments', 0);
+    $data['received'] = true;
+    $action->execute($this->admin, $case, $data);
+    $action->execute($this->admin, $case, $data);
+    expect($case->fresh()->pending_cents)->toBe(600)->and($case->fresh()->status)->toBe('PAGO_PARCIAL');
+    $this->assertDatabaseCount('recovery_payments', 1);
+    expect(fn () => $action->execute($this->admin, $case, array_replace($data, ['amount' => '5'])))->toThrow(ValidationException::class);
+    expect(fn () => $action->execute($this->admin, $case, array_replace($data, ['request_key' => (string) Str::uuid()])))->toThrow(ValidationException::class);
+});
+
+it('C448 verifies an existing reported payment instead of registering it twice', function () {
+    $case = profileMoneyCase($this->cashier);
+    $payment = app(DeclareRecoveryAction::class)->execute($this->cashier, $case, ['request_key' => (string) Str::uuid(), 'kind' => 'RECUPERACION', 'method' => 'EFECTIVO', 'amount_cents' => 1000, 'note' => 'Entregado para verificación']);
+    $data = ['decision' => 'PAGADO', 'payment_id' => $payment->id, 'received' => true, 'confirmed' => true, 'reason' => 'Entrega confirmada por Administración', 'request_key' => (string) Str::uuid(), 'expected_pending' => 1000, 'expected_status' => 'CONFIRMADA'];
+    app(ResolvePersonnelMoneyAction::class)->execute($this->admin, $case, $data);
+    expect($case->fresh()->pending_cents)->toBe(0)->and($payment->fresh()->confirmed_at)->not->toBeNull();
+    $this->assertDatabaseCount('recovery_payments', 1);
+});
+
+it('C448 refuses shortcut resolution by a cashier or manager', function () {
+    $case = profileMoneyCase($this->cashier);
+    $data = ['decision' => 'CONFIRMAR', 'confirmed' => true, 'reason' => 'Revisión de responsabilidad', 'request_key' => (string) Str::uuid(), 'expected_pending' => 1000, 'expected_status' => 'CONFIRMADA'];
+    foreach ([$this->cashier, $this->manager] as $actor) {
+        expect(fn () => app(ResolvePersonnelMoneyAction::class)->execute($actor, $case, $data))->toThrow(AuthorizationException::class);
+    }
+    expect($case->fresh()->pending_cents)->toBe(1000);
+});
+
+it('C448 preserves the second verification for a large unconfirmed shortage before marking it paid', function () {
+    $case = profileMoneyCase($this->cashier);
+    $case->update(['status' => 'DETECTADA', 'amount_cents' => 20000, 'pending_cents' => 0]);
+    $data = ['decision' => 'PAGADO', 'amount' => '200', 'method' => 'EFECTIVO', 'received' => true, 'confirmed' => true, 'reason' => 'Pago contado y verificado', 'request_key' => (string) Str::uuid(), 'expected_pending' => 0, 'expected_status' => 'DETECTADA'];
+    $action = app(ResolvePersonnelMoneyAction::class);
+    expect(fn () => $action->execute($this->admin, $case, $data))->toThrow(ValidationException::class);
+    expect($case->fresh()->status)->toBe('DETECTADA');
+    $this->assertDatabaseCount('recovery_payments', 0);
+    $data['second_amount'] = '200';
+    $action->execute($this->admin, $case, $data);
+    expect($case->fresh()->status)->toBe('REPUESTA')->and($case->fresh()->pending_cents)->toBe(0);
+});
+
+it('C448 keeps the PIN requirement for removing or forgiving a financial shortage', function (string $decision) {
+    $this->admin->forceFill(['pin_hash' => Hash::make('1234')])->save();
+    $case = profileMoneyCase($this->cashier);
+    $data = ['decision' => $decision, 'confirmed' => true, 'reason' => 'Resolución administrativa comprobada', 'request_key' => (string) Str::uuid(), 'expected_pending' => 1000, 'expected_status' => 'CONFIRMADA', 'pin' => '9999'];
+    $action = app(ResolvePersonnelMoneyAction::class);
+    expect(fn () => $action->execute($this->admin, $case, $data))->toThrow(ValidationException::class);
+    expect($case->fresh()->pending_cents)->toBe(1000);
+    $data['pin'] = '1234';
+    $action->execute($this->admin, $case, $data);
+    expect($case->fresh()->pending_cents)->toBe(0)->and($case->fresh()->status)->toBe($decision === 'ANULAR' ? 'ANULADA' : 'CONDONADA');
+})->with(['ANULAR', 'CONDONAR']);

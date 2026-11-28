@@ -47,7 +47,7 @@ class CashierStatus extends Page implements HasTable
 
     public function getSubheading(): ?string
     {
-        return 'Elige un perfil para revisar su asistencia, resolver incidencias y consultar sus comisiones.';
+        return 'Elige una cajera para resolver aquí sus atrasos, faltantes y pagos. El historial y las comisiones se conservan.';
     }
 
     public function table(Table $table): Table
@@ -69,7 +69,7 @@ class CashierStatus extends Page implements HasTable
                         ]),
                 ]),
             ])->recordActions([
-                Action::make('record')->label('Entrar al perfil')->button()->icon('heroicon-o-clipboard-document-list')
+                Action::make('record')->label('Ver y resolver casos')->button()->icon('heroicon-o-clipboard-document-list')
                     ->url(fn (User $record) => PersonnelRecord::getUrl(['employee' => $record->id])),
                 Action::make('profile')->label('Perfil y condiciones')->icon('heroicon-o-user')
                     ->visible(fn (User $record) => UserResource::canEdit($record))

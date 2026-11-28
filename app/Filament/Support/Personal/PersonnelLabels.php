@@ -2,6 +2,9 @@
 
 namespace App\Filament\Support\Personal;
 
+use App\Domain\ControlHorario\Models\TimeIncident;
+use App\Domain\Incidencias\Models\EconomicIncident;
+
 class PersonnelLabels
 {
     public const STATES = [
@@ -19,6 +22,27 @@ class PersonnelLabels
         'COMPENSAR_FALTA' => 'Día libre por ausencia', 'EFECTIVO' => 'Efectivo', 'DEPOSITO' => 'Depósito',
         'QR' => 'QR', 'SUELDO' => 'Descuento salarial', 'CAJERA' => 'Diferencia por revisar',
     ];
+
+    public static function resolutionState(TimeIncident|EconomicIncident $record): string
+    {
+        if ($record instanceof TimeIncident) {
+            return match ($record->status) {
+                'JUSTIFICADA' => 'Resuelto: justificado', 'INVALIDADA' => 'Resuelto: error corregido',
+                'PERDONADA' => 'Resuelto: perdonado', 'CONFIRMADA' => $record->pending_minutes > 0 ? 'Pendiente' : 'Resuelto: compensado',
+                default => self::text($record->status),
+            };
+        }
+
+        return match ($record->status) {
+            'REPUESTA' => 'Pagado', 'ANULADA' => 'Resuelto: error corregido', 'CONDONADA' => 'Resuelto: perdonado',
+            'CONFIRMADA' => 'Pendiente', default => self::text($record->status),
+        };
+    }
+
+    public static function resolutionColor(TimeIncident|EconomicIncident $record): string
+    {
+        return $record instanceof TimeIncident && $record->status === 'CONFIRMADA' && $record->pending_minutes === 0 ? 'success' : self::color($record->status);
+    }
 
     public static function text(?string $state): string
     {
